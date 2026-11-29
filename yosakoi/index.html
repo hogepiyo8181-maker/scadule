@@ -211,6 +211,28 @@ details.card>summary small{font-family:var(--f-body);font-size:.85rem;color:var(
 .toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:700;z-index:40;width:max-content;max-width:min(560px,calc(100% - 32px));display:flex;gap:12px;align-items:center}
 .toast button{flex:none;white-space:nowrap;border:0;background:none;color:inherit;text-decoration:underline;font-weight:700;min-height:36px}
 
+/* 小さな動き: 押した手ごたえ・点を選んだ合図・トースト・QR画面の出方・読めなかった時の揺れ（採点の邪魔をしないよう短く） */
+.btn,.chip,.seg button,.scores button,.small,.tabs button,.show .next{transition:transform .12s ease-out}
+.btn:active:not(:disabled),.chip:active,.seg button:active,.scores button:active,.small:active,.show .next:active{transform:scale(.96)}
+.tabs button:active{transform:scale(.92)}
+.scores button.pop,.sub.pop{animation:pop .26s ease-out}
+.sub{transform-origin:right center}
+@keyframes pop{0%{transform:scale(.88)}55%{transform:scale(1.1)}100%{transform:scale(1)}}
+.toast{animation:toast-in .22s ease-out}
+@keyframes toast-in{from{opacity:0;transform:translate(-50%,14px)}to{opacity:1;transform:translate(-50%,0)}}
+.ov-in{animation:sheet-in .22s ease-out}
+@keyframes sheet-in{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:none}}
+.show .stage{animation:rise .5s ease-out}
+@keyframes rise{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
+.shake{animation:shake .36s ease-in-out}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
+.scan-log>div:first-child{animation:sheet-in .22s ease-out}
+@media (prefers-reduced-motion:reduce){
+  .btn,.chip,.seg button,.scores button,.small,.tabs button,.show .next{transition:none}
+  .btn:active:not(:disabled),.chip:active,.seg button:active,.scores button:active,.small:active,.show .next:active,.tabs button:active{transform:none}
+  .scores button.pop,.sub.pop,.toast,.ov-in,.show .stage,.shake,.scan-log>div:first-child{animation:none}
+}
+
 /* 審査員がスマホで入力するモード */
 .qrbox{display:grid;place-items:center;background:#fff;border-radius:var(--r);padding:12px;min-height:220px;justify-self:center;width:min(100%,320px)}
 .qrbox svg{width:100%;height:auto;display:block}
@@ -717,6 +739,16 @@ function toast(msg, undo){
   d.querySelector("button")?.addEventListener("click", () => { undoFn?.(); d.remove(); });
   clearTimeout(toastTimer); toastTimer = setTimeout(() => d.remove(), undo ? 6000 : 3000);
 }
+const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+function animIn(el, cls){ if(!el || reduceMotion()) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); el.addEventListener("animationend", () => el.classList.remove(cls), {once:true}); }
+// 選んだ点のボタンを少しだけ弾ませる（打ち込めた合図）
+// そのチームの全項目が埋まった瞬間は、小計の「済」も弾ませる
+const wasDone = b => !!b.closest(".team")?.querySelector(".sub.done");
+function popScore(attr, t, i, was){
+  const b = document.querySelector(`.scores button[${attr}="score"][data-t="${t}"][data-i="${i}"][aria-pressed="true"]`); animIn(b, "pop");
+  const sub = document.querySelector(`.scores button[${attr}="score"][data-t="${t}"][data-i="${i}"]`)?.closest(".team")?.querySelector(".sub.done");
+  if(sub && !was) animIn(sub, "pop");
+}
 function snapshot(){ const s = JSON.stringify(S); return () => { S = JSON.parse(s); save(); render(); }; }
 
 document.addEventListener("click", e => {
@@ -730,10 +762,10 @@ document.addEventListener("click", e => {
     case "slot": S.ui.slot = d.v; break;
     case "sheet": S.ui.judge = d.j; S.ui.part = +d.p; save(); render(); if(d.top) scrollToSheet(); return;
     case "score": {
-      const key = k(d.t, S.ui.judge); const E = S.entries[S.ui.slot]; const sc = E[key] ||= {};
+      const was = wasDone(b); const key = k(d.t, S.ui.judge); const E = S.entries[S.ui.slot]; const sc = E[key] ||= {};
       const v = +d.v; if(sc[d.i] === v) delete sc[d.i]; else sc[d.i] = v;
       if(!Object.keys(sc).length) delete E[key];
-      save(); const y = scrollY; render(); scrollTo(0, y); return;
+      save(); const y = scrollY; render(); scrollTo(0, y); popScore("data-act", d.t, d.i, was); return;
     }
     case "fix": S.ui.tab = "input"; S.ui.slot = d.s; S.ui.judge = d.j; S.ui.part = +d.p; save(); render();
       requestAnimationFrame(() => { const el = d.t && document.getElementById("t-" + d.t); el ? el.scrollIntoView({block:"start"}) : scrollToSheet(); }); return;
@@ -1123,6 +1155,7 @@ async function openScanner(){
     const now = Date.now(); if(text === last && now - lastAt < 4000) return; last = text; lastAt = now;
     const r = receiveScores(text);
     msg.textContent = r.msg; msg.className = "ov-p scan-msg " + (r.ok ? "ok" : "ng");
+    if(!r.ok) animIn(msg, "shake");
     if(r.ok){ log.insertAdjacentHTML("afterbegin", `<div>✓ ${esc(r.msg)}</div>`); navigator.vibrate?.(80); }
   };
   const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d", {willReadFrequently:true});
@@ -1138,7 +1171,7 @@ async function openScanner(){
   d.querySelector(".scan-file").addEventListener("change", async e => {
     const f = e.target.files[0]; if(!f) return; const img = new Image(); img.src = URL.createObjectURL(f);
     await img.decode().catch(() => {}); const t = await decodeImage(img); URL.revokeObjectURL(img.src);
-    if(t) handle(t); else { msg.textContent = "写真からQRが見つかりませんでした"; msg.className = "ov-p scan-msg ng"; }
+    if(t) handle(t); else { msg.textContent = "写真からQRが見つかりませんでした"; msg.className = "ov-p scan-msg ng"; animIn(msg, "shake"); }
   });
   try{
     if("BarcodeDetector" in window){ try{ if((await BarcodeDetector.getSupportedFormats()).includes("qr_code")) detector = new BarcodeDetector({formats:["qr_code"]}); }catch(e){} }
@@ -1229,7 +1262,7 @@ document.addEventListener("click", e => {
   const d = b.dataset;
   if(d.jact === "me"){ J.me = d.v === "" ? null : +d.v; }
   else if(d.jact === "part"){ J.part = +d.v; saveJ(); render(); if(d.top) scrollTo(0, 0); return; }
-  else if(d.jact === "score"){ const sc = J.sc[d.t] ||= {}; const v = +d.v; if(sc[d.i] === v) delete sc[d.i]; else sc[d.i] = v; saveJ(); const y = scrollY; render(); scrollTo(0, y); return; }
+  else if(d.jact === "score"){ const was = wasDone(b); const sc = J.sc[d.t] ||= {}; const v = +d.v; if(sc[d.i] === v) delete sc[d.i]; else sc[d.i] = v; saveJ(); const y = scrollY; render(); scrollTo(0, y); popScore("data-jact", d.t, d.i, was); return; }
   else if(d.jact === "send"){ showScoreQR(); return; }
   saveJ(); render(); scrollTo(0, 0);
 });
