@@ -50,6 +50,7 @@ module.exports=async function(browser,url,newPage){
       ["予定を入れる",async()=>{await p.click('.sbar [data-view="cal"]');await p.click("#fab");}],
       ["設定",async()=>{await p.click('[data-act="cancel"]');await p.click('[data-view="set"]');}],
       ["給料",()=>p.click("#go-pay")],["色と種類",async()=>{await p.click('.sbar [data-view]');await p.click("#go-colors");}]];
+    ok(await p.evaluate(()=>{const f=document.querySelector("#fab").getBoundingClientRect();return [...document.querySelectorAll(".legend span,.legend button")].every(el=>{const r=el.getBoundingClientRect();return r.bottom<=f.top||r.right<=f.left;});}),`${tag}: 種類が11個でも色の説明が＋ボタンに隠れない`);
     for(const [name,act] of screens){
       await act(); await p.waitForTimeout(80);
       const lowAll=await p.evaluate(audit); const low=lowAll.filter(x=>x.ratio<3), mid=lowAll.filter(x=>x.ratio>=3);

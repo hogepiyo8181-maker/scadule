@@ -2,6 +2,8 @@
 const {ok,eq}=require("./harness");
 const NOW="2026-11-29T10:00:00+09:00";
 const toastText=async p=>{await p.waitForSelector("#toast:not([hidden])");return (await p.textContent("#toast")).trim();};
+// 下の色の説明と「色を変える」が「＋予定を入れる」に隠れていないか
+const legendClear=p=>p.evaluate(()=>{const f=document.querySelector("#fab").getBoundingClientRect();return [...document.querySelectorAll(".legend span,.legend button")].every(el=>{const r=el.getBoundingClientRect();return r.bottom<=f.top||r.right<=f.left||r.top>=f.bottom;});});
 const fill=async(p,sel,v)=>{await p.fill(sel,v);await p.dispatchEvent(sel,"change");};
 module.exports=async function(browser,url,newPage){
   // ① はじめて開く（スモークテスト・インストール直後の状態）
@@ -10,6 +12,8 @@ module.exports=async function(browser,url,newPage){
   eq((await p.textContent(".mtitle")).replace(/\s/g,""),"2026年11月","はじめて開くと今月");
   ok(await p.isVisible("#fab"),"＋予定を入れるボタンが見える");
   ok(!(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth)),"横にはみ出さない");
+  ok(await legendClear(p),"色の説明が＋ボタンに隠れない");
+  ok(await p.evaluate(()=>document.querySelector("#fab").getBoundingClientRect().height<=48),"＋予定を入れるボタンは小さめ（高さ48px以下）");
 
   // ② 予定を入れる → 月に出る → 開き直しても残る
   await p.click("#fab"); await p.waitForSelector("#d-title");
@@ -115,8 +119,17 @@ module.exports=async function(browser,url,newPage){
   await p.click('.sbar [data-view]'); await p.click('.sbar [data-view="cal"]');
   ok(!(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth)),"特大の文字でも横にはみ出さない");
   ok(await p.evaluate(()=>{const g=document.querySelector(".grid").getBoundingClientRect();return g.bottom<=innerHeight+1;}),"特大の文字でも月が1画面に入る");
+  ok(await legendClear(p),"特大の文字でも色の説明が＋ボタンに隠れない");
   ok(!p.errs.length,"操作中にエラーが出ない",p.errs);
   await p.context().close();
+
+  // 小さいスマホ（iPhone SE くらい）でも色の説明が隠れない
+  for(const [w,h] of [[375,667],[320,568]]){
+    p=await newPage(browser,url,{now:NOW,width:w,height:h});
+    if(w===375) ok(await legendClear(p),`${w}×${h}の画面でも色の説明が＋ボタンに隠れない`);
+    await p.evaluate(()=>scrollTo(0,1e5)); ok(await legendClear(p),`${w}×${h}の画面: 下までスクロールすれば色の説明が全部見える`);
+    await p.context().close();
+  }
 
   // ⑬ 壊れたデータ・古いデータでも開ける（データ移行・異常系）
   for(const [name,seed] of [
