@@ -293,7 +293,19 @@ details.card>summary{cursor:pointer;font-weight:700}
 .sw-name{font-size:.85rem;color:var(--muted)}
 
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:999px;font-weight:700;z-index:20;width:max-content;max-width:calc(100% - 32px);text-align:center}
-@media (prefers-reduced-motion:reduce){.switch span,.switch span::after{transition:none}}
+/* 小さな動き: 押した手ごたえ・トースト・チェック・入力ミスの揺れ・入力画面の出方 */
+.btn,.fab,.check-btn span{transition:transform .12s ease-out}
+.btn:active:not(:disabled),.fab:active{transform:scale(.96)}
+.check-btn:active span{transform:scale(.9)}
+.toast.in{animation:toast-in .22s ease-out}
+@keyframes toast-in{from{opacity:0;transform:translate(-50%,14px)}to{opacity:1;transform:translate(-50%,0)}}
+.check-btn.pop span{animation:pop .32s ease-out}
+@keyframes pop{0%{transform:scale(.7)}55%{transform:scale(1.2)}100%{transform:scale(1)}}
+.shake{animation:shake .36s ease-in-out}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
+#view.sheet-in{animation:sheet-in .22s ease-out}
+@keyframes sheet-in{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.switch span,.switch span::after{transition:none}.btn,.fab,.check-btn span{transition:none}.btn:active:not(:disabled),.fab:active,.check-btn:active span{transform:none}.toast.in,.check-btn.pop span,.shake,#view.sheet-in{animation:none}}
 </style>
 </head>
 <body>
@@ -659,6 +671,7 @@ function updateTimeCheck(){
   const nb=$("#t-night"); if(nb) nb.hidden=!(back||d.overnight);
   const hn=$("#t-nhint"); if(hn) hn.hidden=!(back&&d.overnight);
   ["#d-start","#d-end"].forEach(id=>{const el=$(id); if(el) el.classList.toggle("bad",!!err);});
+  if(err&&!updateTimeCheck.was) animIn(document.querySelector(".trow"),"shake"); updateTimeCheck.was=err;
   document.querySelectorAll('[data-act="save"]').forEach(b=>b.disabled=!!err);
 }
 function renderEdit(){
@@ -842,10 +855,11 @@ function render(){
   if(v==="edit") updatePreview();
   const tb=$("#tl-body"); if(tb){ tb.scrollTop=state.tlScroll!=null?state.tlScroll:7*HOUR-8; tb.addEventListener("scroll",()=>{state.tlScroll=tb.scrollTop;},{passive:true}); }
 }
-function go(v){state.view=v;render();window.scrollTo(0,0);}
+function go(v){const was=state.view;state.view=v;render();window.scrollTo(0,0);if(v==="edit"&&was!=="edit"){updateTimeCheck.was=timeErr(state.draft);} if(v==="edit"&&was!=="edit") animIn($("#view"),"sheet-in");}
+function animIn(el,cls){if(!el||reduceMotion())return;el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls);el.addEventListener("animationend",()=>el.classList.remove(cls),{once:true});}
 function rerenderKeep(){const y=window.scrollY;render();window.scrollTo(0,y);}
 let undoFn=null;
-function toast(msg,undo){const t=$("#toast");undoFn=undo||null;t.innerHTML=esc(msg)+(undo?`<button type="button" class="toast-undo" data-act="undo">元に戻す</button>`:"");t.hidden=false;clearTimeout(toast._t);toast._t=setTimeout(()=>{t.hidden=true;undoFn=null;},undo?6000:2400);}
+function toast(msg,undo){const t=$("#toast");undoFn=undo||null;t.innerHTML=esc(msg)+(undo?`<button type="button" class="toast-undo" data-act="undo">元に戻す</button>`:"");t.hidden=false;t.classList.remove("in");void t.offsetWidth;t.classList.add("in");clearTimeout(toast._t);toast._t=setTimeout(()=>{t.hidden=true;undoFn=null;},undo?6000:2400);}
 
 /* ---------- edit helpers ---------- */
 function openEdit(date,ev,occ,times){
@@ -858,7 +872,7 @@ function openEdit(date,ev,occ,times){
 }
 function leaveEdit(){state.draft=null;go(["day","search","pay"].includes(state.back)?state.back:"cal");}
 function saveDraft(){
-  const d=state.draft; if(!d.dates.size){toast("日にちを1つ以上選んでください");return;}
+  const d=state.draft; if(!d.dates.size){toast("日にちを1つ以上選んでください");animIn(document.querySelector("p.picked,#d-picked"),"shake");return;}
   const te=timeErr(d); if(te){toast(te+"直してから保存してください");updateTimeCheck();return;}
   if(!catOf(d.cat)) d.cat=defCat();
   const title=d.title.trim()||catOf(d.cat).name||"予定";
@@ -1283,7 +1297,7 @@ document.addEventListener("click",ev=>{
   if(D.open){openEdit(null,state.events.find(e=>e.id===D.open),D.occ);return;}
   if(D.done){const e=state.events.find(x=>x.id===D.done);if(e){let now;
     if(isRep(e)){const s=new Set(e.doneOn||[]);s.has(D.occ)?s.delete(D.occ):s.add(D.occ);e.doneOn=[...s];now=s.has(D.occ);} else {e.done=!e.done;now=e.done;}
-    rerenderKeep();toast(now?"タスクを終わりにしました":"タスクを戻しました");}return;}
+    rerenderKeep();if(now) animIn(document.querySelector(`.check-btn[data-done="${D.done}"][data-occ="${D.occ}"]`),"pop");toast(now?"タスクを終わりにしました":"タスクを戻しました");}return;}
   if(D.scope){d.scope=D.scope;rerenderKeep();return;}
   if(D.mdate){ if(ev.detail===0){d.dates.has(D.mdate)?d.dates.delete(D.mdate):d.dates.add(D.mdate);rerenderKeep();} return; }
   if(D.dtype){d.type=D.dtype; if(d.type==="task"&&catOf(d.cat)&&catOf(d.cat).pay){const t=state.cats.find(c=>!c.pay&&/やること|タスク/.test(c.name))||state.cats.find(c=>!c.pay);if(t)d.cat=t.id;} rerenderKeep();return;}
