@@ -118,7 +118,7 @@ button{cursor:pointer}
 .chip.hn{background:none;border-left:0;color:var(--sun);text-align:center;font-size:.66rem;line-height:calc(.72rem * 1.35)}
 .grid .chip.hn{text-overflow:ellipsis}
 .chip{display:block;flex:none;font-size:.72rem;line-height:1.35;padding:1px 4px;border-radius:4px;background:var(--cs);border-left:3px solid var(--cc);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--ink)}
-.chip.full{background:var(--cc);color:#fff;border-left:0}
+.chip.full{background:var(--cc);color:var(--cf,#fff);border-left:0}
 .chip.task{background:none;border:1px solid var(--cc)}
 .chip.done{opacity:.55;text-decoration:line-through}
 .chip .tt{font-variant-numeric:tabular-nums}
@@ -142,7 +142,7 @@ button{cursor:pointer}
 button.chip{font:inherit;font-size:.72rem;text-align:left;width:100%;cursor:pointer;display:block}
 button.chip.full{border:0}
 .chip.sp{visibility:hidden;pointer-events:none}
-.drag-ghost{position:fixed;z-index:30;pointer-events:none;transform:translate(-50%,-120%);background:var(--cc);color:#fff;border-radius:8px;padding:6px 10px;font-weight:700;font-size:.85rem;box-shadow:0 6px 18px rgba(0,0,0,.25);max-width:60vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.drag-ghost{position:fixed;z-index:30;pointer-events:none;transform:translate(-50%,-120%);background:var(--cc);color:var(--cf,#fff);border-radius:8px;padding:6px 10px;font-weight:700;font-size:.85rem;box-shadow:0 6px 18px rgba(0,0,0,.25);max-width:60vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .tl-head,.tl-all,.tl-grid{display:grid}
 .tl-head{border-bottom:1px solid var(--line)}
 .tl-dh{border:0;background:none;display:grid;justify-items:center;padding:6px 0;font-size:.78rem;color:var(--muted)}
@@ -169,6 +169,7 @@ button.chip.full{border:0}
 .tl-now::before{content:"";position:absolute;left:-4px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--sun)}
 .lday{display:grid;gap:8px}
 .lday-h{font-size:1rem}
+.lday-h .link{min-height:32px}
 .link{border:0;background:none;padding:0;font:inherit;font-weight:700;color:inherit;cursor:pointer;text-align:left}
 .lday-h.is-today .link{color:var(--accent)}
 .hint .link{color:var(--accent);text-decoration:underline;font-weight:600}
@@ -195,7 +196,7 @@ button.chip.full{border:0}
 .chip .memo{opacity:.75;margin-left:1px}
 .item.done .t1{text-decoration:line-through;color:var(--muted)}
 .check-btn{border:0;background:none;padding:0 0 0 12px;display:grid;place-items:center}
-.check-btn span{width:26px;height:26px;border-radius:50%;border:2px solid var(--cc);display:grid;place-items:center;font-weight:700;color:#fff}
+.check-btn span{width:26px;height:26px;border-radius:50%;border:2px solid var(--cc);display:grid;place-items:center;font-weight:700;color:var(--cf,#fff)}
 .check-btn[aria-pressed="true"] span{background:var(--cc)}
 .kind{font-size:.72rem;font-weight:700;border:1px solid var(--line);border-radius:999px;padding:0 8px;color:var(--muted);margin-right:6px}
 .empty{color:var(--muted);margin:0;padding:16px;border:1px dashed var(--line);border-radius:10px;text-align:center}
@@ -243,7 +244,7 @@ textarea{width:100%;min-height:140px;line-height:1.7;font-variant-numeric:tabula
 .custom{position:relative;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#D50000,#F6BF26,#33B679,#039BE5,#8E24AA,#D50000);box-shadow:0 0 0 1px var(--line);cursor:pointer}
 .custom span{width:22px;height:22px;border-radius:50%;background:var(--surface);display:grid;place-items:center;font-weight:700;font-size:.9rem}
 .custom.on{box-shadow:0 0 0 3px var(--ink)}
-.custom.on span{background:var(--cc);color:#fff}
+.custom.on span{background:var(--cc);color:var(--cf,#fff)}
 .custom input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
 .custom:has(input:focus-visible){outline:3px solid var(--sel-line);outline-offset:2px}
 details.card>summary{cursor:pointer;font-weight:700}
@@ -365,10 +366,29 @@ const state={
   events:[]
 };
 const STORE="irodori-shift-v1";
+// 読み込んだデータを点検する。日にちが読めない予定は外し、欠けている所は決まった値で埋める（壊れたファイルでも画面が真っ白にならないように）
+const DRE=/^\d{4}-\d{2}-\d{2}$/, TRE=/^\d{2}:\d{2}$/;
+function cleanCats(list){
+  const seen=new Set();
+  return (Array.isArray(list)?list:[]).filter(c=>c&&typeof c==="object"&&c.id!=null&&!seen.has(String(c.id))&&seen.add(String(c.id))).map(c=>{
+    c.id=String(c.id); c.name=c.name==null?"":String(c.name); if(!/^#[0-9a-f]{6}$/i.test(c.color||"")) c.color=GRAY; return c;});
+}
+function cleanEvents(list){
+  const seen=new Set();
+  return (Array.isArray(list)?list:[]).filter(e=>e&&typeof e==="object"&&DRE.test(e.date)).map(e=>{
+    if(e.id==null||seen.has(String(e.id))) e.id=nid(); e.id=String(e.id); seen.add(e.id);
+    e.type=e.type==="task"?"task":"event"; e.title=e.title==null?"":String(e.title); e.allDay=!!e.allDay;
+    if(!TRE.test(e.start||"")) e.start="09:00"; if(!TRE.test(e.end||"")) e.end=e.type==="task"?e.start:"10:00";
+    if(e.endDate&&!DRE.test(e.endDate)) e.endDate="";
+    if(e.repeat&&(typeof e.repeat!=="object"||!["day","week","month","year"].includes(e.repeat.freq))) e.repeat=null;
+    if(e.repeat&&e.repeat.until&&!DRE.test(e.repeat.until)) e.repeat.until="";
+    if(!Array.isArray(e.skip)) e.skip=[]; if(!Array.isArray(e.doneOn)) e.doneOn=[];
+    return e;});
+}
 function load(){
   try{const raw=localStorage.getItem(STORE); if(!raw) return false; const o=JSON.parse(raw);
-    if(Array.isArray(o.cats)&&o.cats.length) state.cats=o.cats; if(Array.isArray(o.events)) state.events=o.events;
-    if(typeof o.showTake==="boolean") state.showTake=o.showTake; if(o.uid) uid=o.uid; if(o.calMode) state.calMode=o.calMode; if(o.fs) state.fs=o.fs; if(o.defCat) state.defCat=o.defCat; return true;}catch(e){return false;}
+    const cs=cleanCats(o.cats); if(cs.length) state.cats=cs;
+    if(typeof o.showTake==="boolean") state.showTake=o.showTake; if(+o.uid) uid=+o.uid; if(o.calMode) state.calMode=o.calMode; if(o.fs) state.fs=o.fs; if(o.defCat) state.defCat=o.defCat; state.events=cleanEvents(o.events); return true;}catch(e){return false;}
 }
 let saveOK=true;
 function save(){
@@ -386,7 +406,9 @@ const toMin=t=>{const[h,m]=t.split(":").map(Number);return h*60+m};
 const ov=(a,b,c,d)=>Math.max(0,Math.min(b,d)-Math.max(a,c));
 const catOf=id=>state.cats.find(c=>c.id===id);
 const colorOf=e=>e.color||(catOf(e.cat)||{color:GRAY}).color;
-const cv=h=>`--cc:${h};--cs:color-mix(in srgb, ${h} 22%, var(--surface))`;
+// 色で塗った帯の上の文字色。白で読みにくい明るい色（バナナ・セージなど）は黒っぽい文字にする
+const textOn=h=>{const m=/^#[0-9a-f]{6}$/i.test(h)&&h.slice(1).match(/../g); if(!m) return "#fff"; const L=m.map(x=>parseInt(x,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4); const y=.2126*L[0]+.7152*L[1]+.0722*L[2]; return 1.05/(y+.05)>=4.5?"#fff":"#111";};
+const cv=h=>`--cc:${h};--cs:color-mix(in srgb, ${h} 22%, var(--surface));--cf:${textOn(h)}`;
 const st=t=>{const h=+t.slice(0,2),m=t.slice(3);return m==="00"?String(h):h+":"+m};
 const hm=m=>`${Math.floor(m/60)}時間${m%60?(m%60)+"分":""}`;
 const md=k=>{const d=new Date(k+"T00:00");return `${d.getMonth()+1}/${d.getDate()}`};
@@ -722,7 +744,7 @@ function renderEdit(){
   ${d.editId?`<button type="button" class="btn danger" data-act="delete">${d.isRep?(d.scope==="one"?`${md(d.occ)}の回だけ消す`:"すべての回を消す"):`この${isTask?"タスク":"予定"}を消す`}</button>`:`
   <details class="card" id="textbox" ${d.textOpen?"open":""}><summary>紙のカレンダーを見ながら文字でまとめて入れる</summary>
     <p class="hint">「日にち 時間」を1行ずつ書くと、${d.mm+1}月の予定としてまとめて入ります。種類と色は上で選んだものになります。</p>
-    <textarea id="d-text" data-d="text" placeholder="例：&#10;1 勝 9-14&#10;5 勝 11:30-17&#10;8日 11時〜17時&#10;28 松 9-17">${esc(d.text||"")}</textarea>
+    <textarea id="d-text" data-d="text" aria-label="日にちと時間を1行ずつ" placeholder="例：&#10;1 勝 9-14&#10;5 勝 11:30-17&#10;8日 11時〜17時&#10;28 松 9-17">${esc(d.text||"")}</textarea>
     <div class="row"><label for="d-mark" class="lbl">印や名前で絞り込む</label><input type="text" id="d-mark" data-d="mark" value="${esc(d.mark||"")}" placeholder="例：勝" style="width:8em"></div>
     <p class="hint">家族で1枚のカレンダーを使っているとき、自分の印の行だけを入れられます。空なら全部入ります。</p>
     <ul class="preview" id="preview"></ul>
@@ -1156,7 +1178,7 @@ function rrExpand(rr,start,until,limit){
 // 読み込んだ予定を、このアプリの予定の形にする（くり返しは、できるだけ「くり返し予定」のまま）
 // iPhoneなどのカレンダーへ書き出す：今日から days 日分の予定を1回ずつの予定にして .ics にする
 function toIcs(days){
-  const pad=n=>String(n).padStart(2,"0"), tx=v=>String(v||"").replace(/\\/g,"\\\\").replace(/;/g,"\;").replace(/,/g,"\\,").replace(/\r?\n/g,"\\n");
+  const pad=n=>String(n).padStart(2,"0"), tx=v=>String(v||"").replace(/\\/g,"\\\\").replace(/;/g,"\\;").replace(/,/g,"\\,").replace(/\r?\n/g,"\\n");
   const dd=k=>k.replace(/-/g,""), enc=new TextEncoder();
   // 1行75バイトまでのきまりに合わせて折り返す
   const fold=line=>{let out="",cur="",b=0;for(const ch of line){const n=enc.encode(ch).length;if(b+n>73){out+=cur+"\r\n ";cur="";b=0;}cur+=ch;b+=n;}return out+cur;};
@@ -1380,8 +1402,8 @@ document.addEventListener("click",ev=>{
 });
 document.addEventListener("change",ev=>{
   if(ev.target.id!=="import-file"||!ev.target.files[0]) return;
-  const r=new FileReader(); r.onload=()=>{try{const o=JSON.parse(r.result); if(!Array.isArray(o.cats)||!Array.isArray(o.events)) throw 0;
-    state.cats=o.cats; state.events=o.events; state.defCat=o.defCat||""; if(typeof o.showTake==="boolean") state.showTake=o.showTake; if(o.uid) uid=Math.max(uid,o.uid); render(); toast(`${o.events.length}件の予定を読み込みました`);}
+  const r=new FileReader(); r.onload=()=>{try{const o=JSON.parse(r.result); if(!o||!Array.isArray(o.cats)||!Array.isArray(o.events)) throw 0;
+    const cs=cleanCats(o.cats); if(!cs.length) throw 0; if(o.uid) uid=Math.max(uid,+o.uid||0); state.cats=cs; state.events=cleanEvents(o.events); state.defCat=o.defCat||""; if(typeof o.showTake==="boolean") state.showTake=o.showTake; render(); toast(`${state.events.length}件の予定を読み込みました`);}
     catch(e){toast("読み込めませんでした。書き出したファイルを選んでください");}}; r.readAsText(ev.target.files[0]); ev.target.value="";
 });
 document.addEventListener("change",async ev=>{
