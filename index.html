@@ -181,8 +181,8 @@ button.chip.full{border:0}
 .legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:10px 12px;font-size:.85rem;color:var(--muted)}
 .legend span{display:inline-flex;align-items:center;gap:6px}
 
-.fab{position:fixed;right:calc(20px + env(safe-area-inset-right,0px));bottom:calc(24px + env(safe-area-inset-bottom,0px));z-index:15;height:60px;padding:0 22px 0 18px;border-radius:18px;border:0;background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:1rem;display:flex;align-items:center;gap:8px;box-shadow:0 6px 18px rgba(0,0,0,.22)}
-.fab b{font-size:1.8rem;line-height:1;font-weight:500}
+.fab{position:fixed;right:calc(20px + env(safe-area-inset-right,0px));bottom:calc(24px + env(safe-area-inset-bottom,0px));z-index:15;height:48px;padding:0 16px 0 12px;border-radius:14px;border:0;background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:.92rem;display:flex;align-items:center;gap:6px;box-shadow:0 6px 18px rgba(0,0,0,.22)}
+.fab b{font-size:1.45rem;line-height:1;font-weight:500}
 
 .sbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:12;background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:8px;padding-block:6px}
 .sbar h2{font-size:1.15rem;text-align:center;flex:1;min-width:0}
@@ -992,12 +992,12 @@ function stepCal(dir){
 function fitMonth(){
   const g=$(".swipe>.grid"); if(!g) return;
   const fab=$("#fab"), top=g.getBoundingClientRect().top+window.scrollY;
-  const room=window.innerHeight-top-(fab&&!fab.hidden?fab.offsetHeight+36:16);
+  const lg=g.parentElement.querySelector(".legend"), room=window.innerHeight-top-(lg?lg.offsetHeight:0)-(fab&&!fab.hidden?fab.offsetHeight+28:16);
   g.dataset.room=room; fitGrid(g,room);
 }
 function fitGrid(g,room){
   const rows=Math.ceil(g.children.length/7);
-  g.style.setProperty("--cellh",Math.max(88,Math.floor(room/rows))+"px");
+  g.style.setProperty("--cellh",Math.max(72,Math.floor(room/rows))+"px");
   g.querySelectorAll(".day").forEach(d=>{
     const chips=[...d.querySelectorAll(".chip")], more=d.querySelector(".more"); if(!chips.length||!more) return;
     chips.forEach(c=>c.hidden=false); more.hidden=true;
