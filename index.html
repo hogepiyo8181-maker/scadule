@@ -307,6 +307,37 @@ details.card>summary{cursor:pointer;font-weight:700}
 #view.sheet-in{animation:sheet-in .22s ease-out}
 @keyframes sheet-in{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.switch span,.switch span::after{transition:none}.btn,.fab,.check-btn span{transition:none}.btn:active:not(:disabled),.fab:active,.check-btn:active span{transform:none}.toast.in,.check-btn.pop span,.shake,#view.sheet-in{animation:none}}
+/* アカウント */
+.adot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ac);box-shadow:0 0 0 1.5px var(--surface);margin:0 3px 0 1px;vertical-align:middle;position:relative;top:-1px;flex:none}
+.tl-ev b .adot{top:-1px}
+.chead .tools{gap:4px}
+.chead .tools .icon-btn{width:40px;height:40px}
+.chead .tools .today-btn{width:auto;min-width:40px;padding:0 8px;white-space:nowrap}
+@media (max-width:359px){.chead .tools{gap:2px}.chead .tools .icon-btn{width:36px;height:36px}.chead .tools .today-btn{padding:0 6px}.chead .icon-btn.plain{width:28px}.mtitle.long span{font-size:1rem}}
+.icon-btn.acc-btn{position:relative;background:var(--ac);color:var(--af);border-color:transparent;font-weight:700;font-size:1.05rem;font-family:var(--f-body)}
+.acc-btn .acc-n{position:absolute;right:-4px;bottom:-4px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--surface);color:var(--ink);border:1px solid var(--line);font-size:.68rem;font-style:normal;display:grid;place-items:center;line-height:1}
+.aav{width:32px;height:32px;border-radius:50%;background:var(--ac);color:var(--af);display:grid;place-items:center;font-weight:700;flex:none}
+.menu-row .mi.aav{width:40px;height:40px;background:var(--ac);color:var(--af)}
+#sheet[hidden]{display:none}
+.sheet-bg{position:fixed;inset:0;border:0;background:rgba(0,0,0,.38);z-index:40;cursor:default}
+.sheet{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 12px);transform:translateX(-50%);width:min(440px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;background:var(--surface);color:var(--ink);border-radius:18px;z-index:41;padding:16px;display:grid;gap:12px;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+.sheet h2{font-size:1.2rem}
+.alist{display:grid;gap:8px}
+.arow{display:flex;align-items:center;gap:8px}
+.ause{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:52px;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:8px 12px;text-align:left;font:inherit;color:inherit}
+.ause[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--accent-soft)}
+.ause .an{flex:1;min-width:0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ause .now{font-size:.8rem;color:var(--accent);font-weight:700}
+.ashow{min-height:44px;padding:0 4px;flex:none}
+.ashow input{width:22px;height:22px}
+.legend .lacc{display:inline-flex;gap:10px;font-weight:700;color:var(--ink);padding-right:6px;border-right:1px solid var(--line)}
+.legend .lacc span{display:inline-flex;align-items:center;gap:2px}
+.legend .lacc .adot{width:9px;height:9px}
+.accsel button{padding:6px 8px;min-height:40px;font-size:.92rem}
+.accn{white-space:nowrap}
+.small.danger-t{color:var(--danger);border-color:var(--danger);font-weight:700}
+@keyframes sheet-pop{from{opacity:0;transform:translate(-50%,-10px)}to{opacity:1;transform:translate(-50%,0)}}
+@media (prefers-reduced-motion:no-preference){.sheet{animation:sheet-pop .18s ease-out}}
 </style>
 </head>
 <body>
@@ -316,6 +347,7 @@ details.card>summary{cursor:pointer;font-weight:700}
 </div>
 <button type="button" class="fab" id="fab" data-act="new" aria-label="予定を入れる"><b aria-hidden="true">＋</b>予定を入れる</button>
 <div class="toast" id="toast" role="status" hidden></div>
+<div id="sheet" hidden></div>
 
 <script>
 (function(){
@@ -366,6 +398,7 @@ const state={
   events:[]
 };
 const STORE="irodori-shift-v1";
+const DEF_CATS=JSON.stringify(state.cats); // 新しいアカウントのはじめの種類
 // 読み込んだデータを点検する。日にちが読めない予定は外し、欠けている所は決まった値で埋める（壊れたファイルでも画面が真っ白にならないように）
 const DRE=/^\d{4}-\d{2}-\d{2}$/, TRE=/^\d{2}:\d{2}$/;
 function cleanCats(list){
@@ -392,10 +425,79 @@ function load(){
 }
 let saveOK=true;
 function save(){
-  try{localStorage.setItem(STORE,JSON.stringify({v:1,cats:state.cats,events:state.events,showTake:state.showTake,uid,calMode:state.calMode,fs:state.fs,defCat:state.defCat||""}));saveOK=true;}
+  try{stash(); writeAcc(A.active); writeMeta(); saveOK=true;}
   catch(e){if(saveOK) setTimeout(()=>toast("この端末に保存できませんでした。ブラウザの設定を確認してください"),0); saveOK=false;}
 }
 const firstRun=!load();
+
+/* ---------- アカウント（仕事用・日常用など）。予定・色の意味・給料の設定をアカウントごとに別々に持つ ----------
+   いちばん初めのアカウントは今までの保存場所（irodori-shift-v1）をそのまま使うので、前からのデータは消えずに引き継がれる */
+const ACC_KEY="schedule-accounts-v1", ACC_COLORS=["#0B8043","#8E24AA","#039BE5","#F4511E","#D50000","#F6BF26","#E67C73","#3F51B5","#616161"];
+const A={list:[],active:"",show:[]}, accData={};
+const accOf=id=>A.list.find(a=>a.id===id)||A.list[0];
+// 仕事用のアカウントは、はじめの種類を仕事向けにする
+const WORK_CATS=()=>{const c=JSON.parse(DEF_CATS); return [c[0],{id:"c2",name:"大事な予定",color:"#D50000",pay:false},{id:"c4",name:"会議・用事",color:"#039BE5",pay:false},{id:"c3",name:"やること",color:"#3F51B5",pay:false}];};
+const freshData=work=>({cats:work?WORK_CATS():JSON.parse(DEF_CATS),events:[],defCat:"",showTake:true});
+function stash(){ if(A.active) accData[A.active]={cats:state.cats,events:state.events,defCat:state.defCat||"",showTake:state.showTake}; }
+function writeAcc(id){
+  const a=accOf(id), d=accData[id]; if(!a||!d) return;
+  const o={v:1,cats:d.cats,events:d.events,showTake:d.showTake,uid,defCat:d.defCat||""};
+  if(a.key===STORE){o.calMode=state.calMode;o.fs=state.fs;}
+  localStorage.setItem(a.key,JSON.stringify(o));
+}
+function writeMeta(){
+  // 予定を入れる画面で一時的にほかのアカウントにしていても、もとのアカウントを覚えておく
+  const active=(state.draft&&state.draft.retAcc)||A.active;
+  localStorage.setItem(ACC_KEY,JSON.stringify({v:1,list:A.list,active,show:A.show,uid,calMode:state.calMode,fs:state.fs}));
+}
+function readAcc(key,work){
+  const d=freshData(work);
+  try{const o=JSON.parse(localStorage.getItem(key)||"null"); if(o&&typeof o==="object"){const cs=cleanCats(o.cats); if(cs.length) d.cats=cs; d.events=cleanEvents(o.events); d.defCat=o.defCat||""; if(typeof o.showTake==="boolean") d.showTake=o.showTake; if(+o.uid) uid=Math.max(uid,+o.uid);}}catch(e){}
+  return d;
+}
+const okColor=c=>/^#[0-9a-f]{6}$/i.test(c||"");
+function initAccounts(){
+  let m=null; try{m=JSON.parse(localStorage.getItem(ACC_KEY)||"null");}catch(e){}
+  const seen=new Set();
+  let list=(m&&Array.isArray(m.list)?m.list:[]).filter(a=>a&&typeof a==="object"&&a.id&&!String(a.id).includes("@")&&a.key&&!seen.has(String(a.id))&&seen.add(String(a.id)))
+    .map((a,i)=>({id:String(a.id),name:a.name==null?"":String(a.name),color:okColor(a.color)?a.color:ACC_COLORS[i%ACC_COLORS.length],key:i?STORE+"@"+String(a.id):STORE}));
+  if(!list.length) list=[{id:"a1",name:"日常",color:ACC_COLORS[0],key:STORE},{id:"a2",name:"仕事",color:ACC_COLORS[1],key:STORE+"@a2"}];
+  A.list=list;
+  if(m&&+m.uid) uid=Math.max(uid,+m.uid);
+  if(m&&m.calMode) state.calMode=m.calMode; if(m&&m.fs) state.fs=m.fs;
+  accData[list[0].id]={cats:state.cats,events:state.events,defCat:state.defCat||"",showTake:state.showTake};
+  list.slice(1).forEach(a=>accData[a.id]=readAcc(a.key,a.name==="仕事"));
+  A.show=(m&&Array.isArray(m.show)?m.show:[]).map(String).filter(id=>accData[id]);
+  A.active=""; useAcc(m&&accData[m.active]?String(m.active):list[0].id);
+}
+// 使うアカウントを切り替える（state.cats / state.events などを、そのアカウントのものにする）
+function useAcc(id){
+  if(!accData[id]) return; stash(); A.active=id; const d=accData[id];
+  state.cats=d.cats; state.events=d.events; state.defCat=d.defCat; state.showTake=d.showTake; _vc=null;
+}
+// ほかのアカウントの予定を、一時的にそのアカウントに切り替えて直す（終わったら元に戻して保存する）
+function inAcc(id,fn){
+  if(!accData[id]||id===A.active) return fn();
+  const prev=A.active; useAcc(id);
+  try{return fn();} finally{ stash(); try{writeAcc(id);}catch(e){} useAcc(prev); }
+}
+const visIds=()=>A.list.filter(a=>a.id===A.active||A.show.includes(a.id)).map(a=>a.id);
+const combined=()=>visIds().length>1;
+// いっしょに表示しているほかのアカウントの予定には「@アカウント@元の番号」の番号を付け、種類の名前と色をそのまま持たせる
+const FID=/^@([^@]+)@(.*)$/s;
+const splitId=id=>{const m=FID.exec(String(id)); return m&&accData[m[1]]?[m[1],m[2]]:[A.active,String(id)];};
+let _vc=null;
+function viewEvents(){
+  const ids=visIds(); if(ids.length<2) return state.events;
+  if(!_vc){ _vc=[]; ids.forEach(id=>{ if(id===A.active) return; const d=accData[id];
+    d.events.forEach(e=>{const c=d.cats.find(x=>x.id===e.cat); _vc.push(Object.assign({},e,{id:"@"+id+"@"+e.id,_acc:id,cat:"@"+e.cat,color:e.color||(c?c.color:GRAY),_cn:c?c.name:""}));}); }); }
+  return state.events.concat(_vc);
+}
+const accName=a=>a&&a.name||"名前なし";
+const accInit=a=>[...(accName(a).trim()||"?")][0];
+// いっしょに表示しているとき、どのアカウントの予定かを示す小さな印
+const accDot=o=>combined()?`<i class="adot" style="--ac:${accOf(o._acc||A.active).color}" aria-hidden="true"></i>`:"";
+initAccounts();
 
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -439,7 +541,7 @@ function startsOn(e,c){
 // ある日に表示する予定（繰り返し・何日も続く予定を1日ずつに広げる）
 function occurrencesOn(k){
   const out=[];
-  for(const e of state.events){
+  for(const e of viewEvents()){
     if(e.date>k) continue;
     const L=spanOf(e);
     if(!isRep(e)&&!L){ if(e.date===k) out.push(mkOcc(e,k,0,0)); continue; }
@@ -532,12 +634,12 @@ function monthHead(){
 const SPACER=`<span class="chip sp" aria-hidden="true">&nbsp;</span>`;
 function chip(o,k){
   const c=cv(colorOf(o)), da=`data-ev="${o.id}" data-occ="${o.occ}"`;
-  if(o.type==="task") return `<span class="chip task${o.done?" done":""}" style="${c}" ${da}>${o.done?"✓":"○"}${esc(o.title)}</span>`;
+  if(o.type==="task") return `<span class="chip task${o.done?" done":""}" style="${c}" ${da}>${accDot(o)}${o.done?"✓":"○"}${esc(o.title)}</span>`;
   // 何日も続く予定は、始まりの日と週の初め（日曜）だけ名前を出し、あとは帯だけにする
   const showName=!o.multi||o.first||!k||new Date(k+"T00:00").getDay()===0;
-  if(o.allDay) return `<span class="chip full${o.multi&&!o.first?" cont-l":""}${o.multi&&!o.last?" cont-r":""}" style="${c}" ${da}>${showName?(isNoTimeShift(o)?WARN:"")+esc(o.title):"&nbsp;"}</span>`;
+  if(o.allDay) return `<span class="chip full${o.multi&&!o.first?" cont-l":""}${o.multi&&!o.last?" cont-r":""}" style="${c}" ${da}>${showName?accDot(o)+(isNoTimeShift(o)?WARN:"")+esc(o.title):"&nbsp;"}</span>`;
   // 月のカレンダーでは時間ではなく名前を出す（時間は日付をタップした画面で見られる）
-  return `<span class="chip" style="${c}" ${da} title="${st(o.start)}-${st(o.end)} ${esc(o.title)}">${esc(o.title)||"（名前なし）"}</span>`;
+  return `<span class="chip" style="${c}" ${da} title="${st(o.start)}-${st(o.end)} ${esc(o.title)}">${accDot(o)}${esc(o.title)||"（名前なし）"}</span>`;
 }
 const GEAR=`<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></svg>`;
 function calHead(mode){
@@ -545,8 +647,26 @@ function calHead(mode){
   const yr=mode==="month"?state.year:new Date((mode==="week"?ws:k)+"T00:00").getFullYear();
   const main=mode==="month"?`${state.month+1}月`:mode==="week"?`${md(ws)}〜${md(addDays(ws,6))}`:mode==="day"?`${dk.getMonth()+1}月${dk.getDate()}日`:`${md(k)}から`;
   return `<div class="mhead chead"><div class="nav"><button class="icon-btn plain" type="button" data-act="prev" aria-label="前へ">‹</button><h2 class="num mtitle${mode==="month"?"":" long"}"><small>${yr}年</small><span>${main}</span></h2><button class="icon-btn plain" type="button" data-act="next" aria-label="次へ">›</button></div>
-    <div class="row tools"><button class="icon-btn" type="button" data-view="search" aria-label="予定を探す"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16.5 16.5L21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button><button class="icon-btn today-btn" type="button" data-act="today">今日</button><button class="icon-btn" type="button" id="btn-set" data-view="set" aria-label="設定（給料・色と種類）">${GEAR}</button></div></div>
+    <div class="row tools"><button class="icon-btn" type="button" data-view="search" aria-label="予定を探す"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16.5 16.5L21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button><button class="icon-btn today-btn" type="button" data-act="today">今日</button><button class="icon-btn" type="button" id="btn-set" data-view="set" aria-label="設定（給料・色と種類）">${GEAR}</button>${accBtn()}</div></div>
   <div class="seg modes" role="group" aria-label="表示のしかた">${[["month","月"],["week","週"],["day","日"],["list","一覧"]].map(([v,l])=>`<button type="button" data-mode="${v}" aria-pressed="${mode===v}">${l}</button>`).join("")}</div>`;
+}
+// 右上の丸いボタン：今のアカウントの頭文字。いっしょに表示しているアカウントの数も小さく出す
+function accBtn(){
+  const a=accOf(A.active), n=visIds().length;
+  return `<button class="icon-btn acc-btn" type="button" id="btn-acc" data-act="accmenu" aria-haspopup="dialog" style="--ac:${a.color};--af:${textOn(a.color)}" aria-label="アカウント：${esc(accName(a))}${n>1?`（${n}つのアカウントを表示中）`:""}。切り替える"><span aria-hidden="true">${esc(accInit(a))}</span>${n>1?`<i class="acc-n" aria-hidden="true">${n}</i>`:""}</button>`;
+}
+function renderAccSheet(){
+  const vis=visIds();
+  return `<button type="button" class="sheet-bg" data-act="accclose" tabindex="-1" aria-label="閉じる"></button>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="acc-h">
+    <div class="row" style="justify-content:space-between"><h2 id="acc-h">アカウント</h2><button type="button" class="btn ghost" data-act="accclose">閉じる</button></div>
+    <p class="hint" style="margin:0">タップすると切り替わります。予定・色の意味・給料の設定は、アカウントごとに別々です。</p>
+    <div class="alist">${A.list.map(a=>{const on=a.id===A.active;return `<div class="arow">
+      <button type="button" class="ause" data-useacc="${a.id}" aria-pressed="${on}"><span class="aav" style="--ac:${a.color};--af:${textOn(a.color)}" aria-hidden="true">${esc(accInit(a))}</span><span class="an">${esc(accName(a))}</span>${on?`<span class="now">使用中</span>`:""}</button>
+      <label class="check ashow"><input type="checkbox" data-showacc="${a.id}" ${vis.includes(a.id)?"checked":""} ${on?"disabled":""}>表示</label></div>`;}).join("")}</div>
+    <p class="hint" style="margin:0">「表示」にチェックを入れたアカウントの予定は、いっしょにカレンダーに出ます。予定の頭の<i class="adot" style="--ac:var(--muted)"></i>の色で、どのアカウントか分かります。</p>
+    <button type="button" class="btn" data-act="accmanage">アカウントの追加・名前と色の変更</button>
+  </div>`;
 }
 function renderCal(){
   const mode=state.calMode||"month";
@@ -576,9 +696,16 @@ function renderMonth(){
   return `<section class="cal swipe" aria-label="月のカレンダー">
     <div class="dow">${WD.map(w=>`<div>${w}</div>`).join("")}</div>
     <div class="grid">${cells.join("")}</div>
-    <div class="legend">${state.cats.map(c=>`<span style="${cv(c.color)}"><i class="dot"></i>${esc(c.name||"名前なし")}</span>`).join("")}<button type="button" class="small" data-view="colors">色を変える</button></div>
+    <div class="legend">${legendHtml()}<button type="button" class="small" data-view="colors">色を変える</button></div>
   </section>
   <p class="hint">左右にスライドすると前後の月に移れます。日付をタップするとその日の予定が時間つきで見られます。予定を長押しすると別の日に移せます。${state.events.length?"":"<br>はじめに右上の歯車（設定）から、「色と種類」で色の意味を、「給料」で時給を決めておくと便利です。"}</p>`;
+}
+// 色の説明。いっしょに表示しているときは、はじめにアカウントの印を出す
+function legendHtml(){
+  if(!combined()) return state.cats.map(c=>`<span style="${cv(c.color)}"><i class="dot"></i>${esc(c.name||"名前なし")}</span>`).join("");
+  // 種類は今のアカウントの分だけ（説明が長くなってカレンダーが狭くならないように）
+  const cats=state.cats;
+  return `<span class="lacc">${visIds().map(id=>`<span><i class="adot" style="--ac:${accOf(id).color}"></i>${esc(accName(accOf(id)))}</span>`).join("")}</span>`+cats.map(c=>`<span style="${cv(c.color)}"><i class="dot"></i>${esc(c.name||"名前なし")}</span>`).join("");
 }
 const HOUR=44;
 function segsFor(k){
@@ -593,10 +720,10 @@ function renderTimeline(days){
   const cols=`44px repeat(${days.length},minmax(0,1fr))`;
   const head=`<div class="tl-head" style="grid-template-columns:${cols}"><span></span>${days.map(k=>{const d=new Date(k+"T00:00"),w=d.getDay();return `<button type="button" class="tl-dh${w===0||holiday(k)?" sun":""}${w===6&&!holiday(k)?" sat":""}" data-gotoday="${k}" aria-label="${jdate(k)}の予定を見る"><span>${WD[w]}</span><b class="${k===TODAY?"is-today":""}">${d.getDate()}</b></button>`}).join("")}</div>`;
   const all=allDayLanes(days).map(list=>list.filter(o=>!o||o.allDay));
-  const adRow=all.some(a=>a.some(Boolean))?`<div class="tl-all" style="grid-template-columns:${cols}"><span class="tl-lbl">終日</span>${all.map(list=>`<div class="tl-ac">${list.map(o=>!o?`<button type="button" class="chip full sp" tabindex="-1" aria-hidden="true">&nbsp;</button>`:`<button type="button" class="chip ${o.type==="task"?"task":"full"}${o.done?" done":""}" style="${cv(colorOf(o))}" data-open="${o.id}" data-occ="${o.occ}">${o.type==="task"?(o.done?"✓":"○"):isNoTimeShift(o)?WARN:""}${esc(o.title)}</button>`).join("")}</div>`).join("")}</div>`:"";
+  const adRow=all.some(a=>a.some(Boolean))?`<div class="tl-all" style="grid-template-columns:${cols}"><span class="tl-lbl">終日</span>${all.map(list=>`<div class="tl-ac">${list.map(o=>!o?`<button type="button" class="chip full sp" tabindex="-1" aria-hidden="true">&nbsp;</button>`:`<button type="button" class="chip ${o.type==="task"?"task":"full"}${o.done?" done":""}" style="${cv(colorOf(o))}" data-open="${o.id}" data-occ="${o.occ}">${accDot(o)}${o.type==="task"?(o.done?"✓":"○"):isNoTimeShift(o)?WARN:""}${esc(o.title)}</button>`).join("")}</div>`).join("")}</div>`:"";
   const hours=Array.from({length:24},(_,h)=>`<span class="tl-h" style="top:${h*HOUR}px">${h?h+":00":""}</span>`).join("");
   const now=new Date(), nowMin=now.getHours()*60+now.getMinutes();
-  const colsHtml=days.map(k=>`<div class="tl-col" data-slot="${k}">${segsFor(k).map(g=>`<button type="button" class="tl-ev${g.o.type==="task"?" task":""}${g.o.done?" done":""}${(g.e-g.s)<50?" short":""}" style="${cv(colorOf(g.o))};top:${g.s/60*HOUR}px;height:${Math.max(20,(g.e-g.s)/60*HOUR-2)}px;left:calc(${g.lane/g.n*100}% + 1px);width:calc(${100/g.n}% - 2px)" data-open="${g.o.id}" data-occ="${g.o.occ}"><b>${g.o.type==="task"?(g.o.done?"✓":"○"):""}${esc(g.o.title)}</b><span>${g.cont?"〜"+st(g.o.end):st(g.o.start)+(g.o.type==="task"?"":"-"+st(g.o.end))}</span></button>`).join("")}${k===TODAY?`<i class="tl-now" style="top:${nowMin/60*HOUR}px"></i>`:""}</div>`).join("");
+  const colsHtml=days.map(k=>`<div class="tl-col" data-slot="${k}">${segsFor(k).map(g=>`<button type="button" class="tl-ev${g.o.type==="task"?" task":""}${g.o.done?" done":""}${(g.e-g.s)<50?" short":""}" style="${cv(colorOf(g.o))};top:${g.s/60*HOUR}px;height:${Math.max(20,(g.e-g.s)/60*HOUR-2)}px;left:calc(${g.lane/g.n*100}% + 1px);width:calc(${100/g.n}% - 2px)" data-open="${g.o.id}" data-occ="${g.o.occ}"><b>${accDot(g.o)}${g.o.type==="task"?(g.o.done?"✓":"○"):""}${esc(g.o.title)}</b><span>${g.cont?"〜"+st(g.o.end):st(g.o.start)+(g.o.type==="task"?"":"-"+st(g.o.end))}</span></button>`).join("")}${k===TODAY?`<i class="tl-now" style="top:${nowMin/60*HOUR}px"></i>`:""}</div>`).join("");
   return `<section class="cal swipe" aria-label="時間ごとの予定">${head}${adRow}<div class="tl-body" id="tl-body"><div class="tl-grid" style="grid-template-columns:${cols};height:${24*HOUR}px"><div class="tl-gut">${hours}</div>${colsHtml}</div></div></section>
   <p class="hint">空いている時間をタップすると、その時間から予定を入れられます。上の日付をタップすると、その日だけの表示になります。左右にスライドすると前後に移れます。</p>`;
 }
@@ -609,11 +736,11 @@ function renderList(){
   return `<div style="display:grid;gap:16px">${html||`<p class="empty">${md(state.sel)}から${days}日の間に予定はありません</p>`}<button type="button" class="btn" data-act="listmore">もっと先まで見る</button></div>`;
 }
 function itemHtml(o,opts){
-  opts=opts||{}; const c=catOf(o.cat)||{name:"不明"};
+  opts=opts||{}; const c=catOf(o.cat)||{name:o._cn||"不明"};
   const when=opts.withDate?(isRep(o)?`${md(o.date)}から・`:(o.multi||spanOf(o)?"":`${jdate(o.date)}・`)):"";
   return `<li class="item${o.done?" done":""}" style="${cv(colorOf(o))}">
     ${o.type==="task"&&!opts.noCheck?`<button type="button" class="check-btn" data-done="${o.id}" data-occ="${o.occ}" aria-pressed="${o.done}" aria-label="${o.done?"終わったのを取り消す":"終わった"}"><span>${o.done?"✓":""}</span></button>`:""}
-    <div class="body"><button type="button" class="open" data-open="${o.id}" data-occ="${o.occ}"><span class="t1">${esc(o.title)}</span><span class="t2"><span class="kind">${o.type==="task"?"タスク":"予定"}</span>${when}${timeLabel(o)}・${esc(c.name)}${isRep(o)?`・${repeatLabel(o)}`:""}</span>${o.memo?`<span class="t3">${esc(o.memo)}</span>`:""}</button>
+    <div class="body"><button type="button" class="open" data-open="${o.id}" data-occ="${o.occ}"><span class="t1">${esc(o.title)}</span><span class="t2"><span class="kind">${o.type==="task"?"タスク":"予定"}</span>${when}${timeLabel(o)}・${esc(c.name)}${combined()?`<span class="accn">・${accDot(o)}${esc(accName(accOf(o._acc||A.active)))}</span>`:""}${isRep(o)?`・${repeatLabel(o)}`:""}</span>${o.memo?`<span class="t3">${esc(o.memo)}</span>`:""}</button>
     ${isNoTimeShift(o)&&!opts.noWarn?`<span class="warn">${WARN} 時間がないので、給料に入りません</span>`:""}
     ${o.place?`<a class="map" href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(o.place)}" target="_blank" rel="noopener">場所：${esc(o.place)}（地図で開く）</a>`:""}</div></li>`;
 }
@@ -626,7 +753,7 @@ function renderSearch(){
 function searchResults(){
   const q=(state.q||"").trim().toLowerCase();
   if(!q) return `<p class="hint">言葉を入れると、合う予定が出ます。</p>`;
-  const hits=state.events.filter(e=>[e.title,e.memo,e.place,(catOf(e.cat)||{}).name].some(x=>x&&String(x).toLowerCase().includes(q))).sort((a,b)=>a.date.localeCompare(b.date));
+  const hits=viewEvents().filter(e=>[e.title,e.memo,e.place,e._cn||(catOf(e.cat)||{}).name].some(x=>x&&String(x).toLowerCase().includes(q))).sort((a,b)=>a.date.localeCompare(b.date));
   if(!hits.length) return `<p class="empty">「${esc(q)}」に合う予定はありません</p>`;
   return `<p class="hint">${hits.length}件</p><ul class="items">${hits.slice(0,200).map(e=>itemHtml(mkOcc(e,e.date,0,spanOf(e)),{withDate:true,noCheck:true})).join("")}</ul>`;
 }
@@ -703,6 +830,7 @@ function renderEdit(){
   <div class="sbar"><button class="btn ghost" type="button" data-act="cancel">‹ 戻る</button><h2>${d.editId?"予定を直す":"予定を入れる"}</h2><button class="btn primary" type="button" data-act="save" ${timeErr(d)?"disabled":""}>保存</button></div>
   ${d.isRep?`<section class="card"><span class="lbl">直す範囲（くり返しの予定です）</span><div class="seg" role="group" aria-label="直す範囲"><button type="button" data-scope="one" aria-pressed="${d.scope==="one"}">${md(d.occ)}の回だけ</button><button type="button" data-scope="all" aria-pressed="${d.scope==="all"}">すべての回</button></div></section>`:""}
   <div class="seg" role="group" aria-label="予定かタスクか"><button type="button" data-dtype="event" aria-pressed="${!isTask}">予定</button><button type="button" data-dtype="task" aria-pressed="${isTask}">タスク</button></div>
+  ${A.list.length>1?`<div class="seg accsel" role="group" aria-label="入れるアカウント">${A.list.map(a=>`<button type="button" data-dacc="${a.id}" aria-pressed="${a.id===A.active}"><i class="adot" style="--ac:${a.color}" aria-hidden="true"></i>${esc(accName(a))}</button>`).join("")}</div>`:""}
   <input class="title-in" type="text" id="d-title" data-d="title" value="${esc(d.title)}" placeholder="${isTask?"やることを入力":"タイトル（空なら種類の名前）"}" aria-label="タイトル">
   <section class="card">
     <span class="lbl">種類（色）</span>${catButtons(d.cat)}
@@ -761,7 +889,9 @@ function renderSet(){
   <nav class="menu" aria-label="設定">
     <button type="button" class="menu-row" id="go-pay" data-view="pay"><span class="mi" aria-hidden="true">¥</span><span class="mt"><b>給料</b><small>${t?`${state.month+1}月の見込み ${yen(t.pay)}・時給の設定`:"時給や計算のしかたを決める"}</small></span><span class="chev" aria-hidden="true">›</span></button>
     <button type="button" class="menu-row" id="go-colors" data-view="colors"><span class="mi dots" aria-hidden="true">${dots}</span><span class="mt"><b>色と種類</b><small>色の意味・文字の大きさ・データの保存</small></span><span class="chev" aria-hidden="true">›</span></button>
-  </nav></div>`;
+    <button type="button" class="menu-row" id="go-acct" data-view="acct"><span class="mi aav" style="--ac:${accOf(A.active).color};--af:${textOn(accOf(A.active).color)}" aria-hidden="true">${esc(accInit(accOf(A.active)))}</span><span class="mt"><b>アカウント</b><small>${A.list.map(a=>esc(accName(a))).join("・")}・追加や名前の変更</small></span><span class="chev" aria-hidden="true">›</span></button>
+  </nav>
+  <p class="hint">給料と色と種類は「${esc(accName(accOf(A.active)))}」アカウントの設定です。ほかのアカウントの設定は、右上の丸いボタンで切り替えてから開きます。</p></div>`;
 }
 const backBar=title=>`<div class="sbar"><button class="btn ghost" type="button" data-view="${state.from==="cal"?"cal":"set"}">‹ 戻る</button><h2>${title}</h2><span style="width:44px"></span></div>`;
 function renderPay(){
@@ -828,6 +958,25 @@ function wageCard(w){
     </div></section>`;
 }
 
+function renderAcct(){
+  const cnt=id=>(id===A.active?state.events:accData[id].events).length, others=A.list.filter(a=>a.id!==A.active);
+  return `<div style="display:grid;gap:14px">${backBar("アカウント")}
+  <section class="card"><p class="note" style="margin:0">仕事用・日常用のように分けると、予定・色の意味・給料の設定をアカウントごとに別々に持てます。カレンダー右上の丸いボタンで切り替えたり、いくつかのアカウントをいっしょに表示したりできます。</p></section>
+  ${A.list.map((a,i)=>`<section class="crow" style="--cc:${a.color}">
+    <div class="crow-top"><span class="aav" style="--ac:${a.color};--af:${textOn(a.color)}" aria-hidden="true">${esc(accInit(a))}</span><input type="text" id="acc-${a.id}-name" data-aname="${a.id}" value="${esc(a.name)}" aria-label="アカウントの名前" placeholder="例：仕事">${i?(state.delAsk===a.id?`<button type="button" class="small danger-t" data-delacc="${a.id}">本当に消す</button>`:`<button type="button" class="small" data-askdel="${a.id}">消す</button>`):""}</div>
+    <div class="sw" role="group" aria-label="アカウントの印の色">${COLORS.map(x=>`<button type="button" style="--cc:${x.h}" title="${x.n}" aria-label="${x.n}" data-acolor="${x.h}" data-id="${a.id}" aria-pressed="${x.h===a.color}"></button>`).join("")}</div>
+    <div class="row" style="justify-content:space-between"><span class="sw-name">予定${cnt(a.id)}件</span>${a.id===A.active?`<span class="hint">使用中</span>`:`<button type="button" class="small" data-useacc="${a.id}">このアカウントにする</button>`}</div>
+    ${state.delAsk===a.id?`<p class="warn">「${esc(accName(a))}」の予定${cnt(a.id)}件と、色・給料の設定も消えます。</p>`:""}
+  </section>`).join("")}
+  <p class="hint">いちばん上のアカウントは消せません（名前は変えられます）。印の色は、いっしょに表示したときに予定の頭に出る小さな丸の色です。</p>
+  <div class="row"><button type="button" class="btn" data-act="addacc">＋ アカウントを追加</button></div>
+  ${others.length&&state.cats.length>1?`<section class="card"><h3>種類ごと別のアカウントへ移す</h3>
+    <p class="note">「${esc(accName(accOf(A.active)))}」の種類を、その予定と給料の設定ごと、ほかのアカウントへ移します。（日常に入れていたバイトを仕事へ移すときは、日常に切り替えてから、ここで移します）</p>
+    <div class="row"><label for="mv-cat" class="lbl">移す種類</label><select id="mv-cat">${state.cats.map(c=>`<option value="${c.id}">${esc(c.name||"名前なし")}（${state.events.filter(e=>e.cat===c.id).length}件）</option>`).join("")}</select></div>
+    <div class="row"><label for="mv-to" class="lbl">移す先</label><select id="mv-to">${others.map(a=>`<option value="${a.id}">${esc(accName(a))}</option>`).join("")}</select></div>
+    <div class="row"><button type="button" class="btn" data-act="movecat">移す</button></div></section>`:""}
+  </div>`;
+}
 function renderColors(){
   return `<div style="display:grid;gap:14px">${backBar("色と種類")}
   <section class="card"><h3>文字の大きさ</h3>
@@ -860,6 +1009,7 @@ function renderColors(){
       <ol class="steps"><li>下のボタンを押し、「すべて追加」でiPhoneのカレンダーに入れます（新しいカレンダー「スケジュール」を作って入れると、あとで消しやすくなります）。</li><li>ホーム画面の何もない所を長押しし、「編集」→「ウィジェットを追加」（または左上の「＋」）から「カレンダー」を選んで置きます。</li></ol>
       <div class="row"><label for="ics-range" class="lbl">書き出す日</label><select id="ics-range"><option value="14">今日から2週間</option><option value="31" selected>今日から1か月</option><option value="92">今日から3か月</option></select></div>
       <div class="row"><button type="button" class="btn" data-act="icsout">iPhoneのカレンダーに書き出す</button></div>
+      ${combined()?`<p class="hint">いっしょに表示しているアカウント（${visIds().map(id=>esc(accName(accOf(id)))).join("・")}）の予定を書き出します。</p>`:""}
       <p class="hint">自動ではつながりません。予定を変えたら、もう一度書き出してください。同じ予定が2つ並んでしまったら、iPhoneのカレンダーで「スケジュール」カレンダーを消してから入れ直します。</p>
       <p class="hint">「すべて追加」の画面が出ないときは <button type="button" class="link" data-act="icsfile">ファイルとして保存</button> し、「ファイル」アプリから開いてください。</p>
     </details>
@@ -867,11 +1017,13 @@ function renderColors(){
 }
 
 function render(){
-  save();
+  _vc=null; save();
   document.documentElement.dataset.fs=state.fs||"m";
   const v=state.view;
   $("#fab").hidden=v!=="cal";
-  $("#view").innerHTML=v==="cal"?renderCal():v==="day"?renderDay():v==="edit"?renderEdit():v==="search"?renderSearch():v==="set"?renderSet():v==="pay"?renderPay():renderColors();
+  $("#view").innerHTML=v==="cal"?renderCal():v==="day"?renderDay():v==="edit"?renderEdit():v==="search"?renderSearch():v==="set"?renderSet():v==="pay"?renderPay():v==="acct"?renderAcct():renderColors();
+  const sh=$("#sheet"), open=!!state.accOpen&&v==="cal"; if(!open) state.accOpen=false;
+  if(sh){ const was=!sh.hidden; sh.innerHTML=open?renderAccSheet():""; sh.hidden=!open; if(open&&!was){ const f=sh.querySelector(".ause[aria-pressed=true]"); f&&f.focus(); } }
   if(v==="cal"&&(state.calMode||"month")==="month") fitMonth();
   if(v==="cal") schedulePeeks();
   if(v==="edit") updatePreview();
@@ -881,18 +1033,21 @@ function go(v){const was=state.view;state.view=v;render();window.scrollTo(0,0);i
 function animIn(el,cls){if(!el||reduceMotion())return;el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls);el.addEventListener("animationend",()=>el.classList.remove(cls),{once:true});}
 function rerenderKeep(){const y=window.scrollY;render();window.scrollTo(0,y);}
 let undoFn=null;
-function toast(msg,undo){const t=$("#toast");undoFn=undo||null;t.innerHTML=esc(msg)+(undo?`<button type="button" class="toast-undo" data-act="undo">元に戻す</button>`:"");t.hidden=false;t.classList.remove("in");void t.offsetWidth;t.classList.add("in");clearTimeout(toast._t);toast._t=setTimeout(()=>{t.hidden=true;undoFn=null;},undo?6000:2400);}
+function toast(msg,undo){const t=$("#toast");undoFn=undo?((acc,f)=>()=>inAcc(acc,f))(A.active,undo):null;t.innerHTML=esc(msg)+(undo?`<button type="button" class="toast-undo" data-act="undo">元に戻す</button>`:"");t.hidden=false;t.classList.remove("in");void t.offsetWidth;t.classList.add("in");clearTimeout(toast._t);toast._t=setTimeout(()=>{t.hidden=true;undoFn=null;},undo?6000:2400);}
 
 /* ---------- edit helpers ---------- */
-function openEdit(date,ev,occ,times){
+function openEdit(date,ev,occ,times,retAcc){
   const base=ev||{type:"event",title:"",allDay:false,start:(times&&times.start)||"09:00",end:(times&&times.end)||"17:00",cat:defCat(),color:""};
   const k=ev?(occ||ev.date):date; const dd=new Date(k+"T00:00"); const L=ev?spanOf(ev):0;
   state.draft={editId:ev?ev.id:null,isRep:isRep(ev),scope:isRep(ev)?"one":"all",occ:ev?k:null,type:base.type,title:base.title,memo:base.memo||"",place:base.place||"",allDay:base.allDay,start:base.start||"09:00",end:base.end||"17:00",cat:base.cat,color:base.color||"",
     endDate:L?addDays(k,L):"",repeat:isRep(ev)?ev.repeat.freq:"",origFreq:isRep(ev)?ev.repeat.freq:"",interval:isRep(ev)?Math.max(1,+ev.repeat.interval||1):1,until:isRep(ev)?(ev.repeat.until||""):"",dates:new Set([k]),my:dd.getFullYear(),mm:dd.getMonth(),text:"",mark:"",textOpen:false,multi:false,
-    overnight:!!(ev&&base.type==="event"&&!base.allDay&&base.start&&base.end&&toMin(base.end)<toMin(base.start))};
+    overnight:!!(ev&&base.type==="event"&&!base.allDay&&base.start&&base.end&&toMin(base.end)<toMin(base.start)),
+    srcAcc:ev?A.active:null, retAcc:retAcc||A.active};
   if(state.view!=="edit") state.back=state.view; go("edit");
 }
-function leaveEdit(){state.draft=null;go(["day","search","pay"].includes(state.back)?state.back:"cal");}
+// 予定を入れる画面でアカウントを変えていたら、もとのアカウントに戻す
+function endDraft(){const r=state.draft&&state.draft.retAcc; state.draft=null; if(r&&r!==A.active){stash(); try{writeAcc(A.active);}catch(e){} useAcc(r);}}
+function leaveEdit(){endDraft();go(["day","search","pay"].includes(state.back)?state.back:"cal");}
 function saveDraft(){
   const d=state.draft; if(!d.dates.size){toast("日にちを1つ以上選んでください");animIn(document.querySelector("p.picked,#d-picked"),"shake");return;}
   const te=timeErr(d); if(te){toast(te+"直してから保存してください");updateTimeCheck();return;}
@@ -904,9 +1059,13 @@ function saveDraft(){
   if(L&&dates.length>1){toast("何日も続く予定は、始まりの日を1つだけ選んでください");return;}
   const rep=d.repeat?Object.assign({freq:d.repeat,until:d.until||""},d.interval>1&&d.repeat===d.origFreq?{interval:d.interval}:{}):null;
   const mk=(x,r)=>Object.assign({id:nid(),date:x,done:false,skip:[],doneOn:[]},base,{endDate:L?addDays(x,L):"",repeat:r});
+  // ほかのアカウントへ移すときは、もとのアカウントから外して、新しく入れる
+  const acc=A.active, src=d.srcAcc, moving=!!(d.editId&&src&&src!==acc), srcSnap=moving?JSON.stringify(accData[src].events):null;
+  if(moving) inAcc(src,()=>{const ev=state.events.find(e=>e.id===d.editId); if(ev&&isRep(ev)&&d.scope==="one") ev.skip=[...(ev.skip||[]),d.occ]; else state.events=state.events.filter(e=>e.id!==d.editId);});
+  const editId=moving?null:d.editId;
   const snap=JSON.stringify(state.events);
-  if(d.editId){
-    const ev=state.events.find(e=>e.id===d.editId);
+  if(editId){
+    const ev=state.events.find(e=>e.id===editId);
     if(ev&&isRep(ev)&&d.scope==="one"){
       ev.skip=[...(ev.skip||[]),d.occ]; dates.forEach(x=>state.events.push(mk(x,null)));
     } else if(ev){
@@ -920,8 +1079,12 @@ function saveDraft(){
   if(dates.length===1||state.back!=="day"){state.sel=dates[0];}
   const dd=new Date(dates[0]+"T00:00"); state.year=dd.getFullYear(); state.month=dd.getMonth();
   const kind=d.type==="task"?"タスク":"予定";
-  const msg=d.editId?`${kind}を直しました`:dates.length>1?`${dates.length}日分の${kind}を入れました`:`${kind}を入れました`;
-  leaveEdit(); toast(msg,()=>{state.events=JSON.parse(snap);});
+  const an=accName(accOf(acc));
+  let msg=moving?`${kind}を「${an}」に移しました`:d.editId?`${kind}を直しました`:dates.length>1?`${dates.length}日分の${kind}を入れました`:`${kind}を入れました`;
+  if(!moving&&d.retAcc&&d.retAcc!==acc) msg=`「${an}」に`+msg;
+  leaveEdit();
+  if(!visIds().includes(acc)) msg+=`（今は表示していません）`;
+  toast(msg,()=>{inAcc(acc,()=>{state.events=JSON.parse(snap);}); if(moving) inAcc(src,()=>{state.events=JSON.parse(srcSnap);});});
 }
 function parseText(txt,mark,y,m){
   mark=(mark||"").trim(); const dim=new Date(y,m+1,0).getDate(); const out=[];
@@ -966,7 +1129,7 @@ function mvStart(target,x,y){
   const ch=target.closest&&target.closest(".grid .chip[data-ev]"); if(!ch) return;
   mv={id:ch.dataset.ev,occ:ch.dataset.occ,x,y,el:ch,active:false};
   mv.timer=setTimeout(()=>{ if(!mv) return; mv.active=true; ch.classList.add("moving");
-    const g=document.createElement("div"); g.className="drag-ghost"; g.style.cssText=ch.getAttribute("style")+`;left:${mv.x}px;top:${mv.y}px`; g.textContent=(state.events.find(e=>e.id===mv.id)||{}).title||""; document.body.appendChild(g); mv.ghost=g;
+    const g=document.createElement("div"); g.className="drag-ghost"; g.style.cssText=ch.getAttribute("style")+`;left:${mv.x}px;top:${mv.y}px`; g.textContent=(viewEvents().find(e=>e.id===mv.id)||{}).title||""; document.body.appendChild(g); mv.ghost=g;
     try{navigator.vibrate&&navigator.vibrate(15);}catch(e){} },420);
 }
 function mvMove(x,y){
@@ -1066,11 +1229,13 @@ function swipeEnd(e){
   const full=w+PEEK_GAP; s.box.style.transition=`transform ${ms}ms ease-out`; s.box.style.transform=`translateX(${dir>0?-full:full}px)`; setTimeout(done,ms);
 }
 document.addEventListener("touchend",swipeEnd,{passive:false}); document.addEventListener("touchcancel",swipeEnd);
-function moveEvent(id,occ,k){
-  const ev=state.events.find(e=>e.id===id); if(!ev) return; const snap=JSON.stringify(state.events); const L=spanOf(ev);
-  if(isRep(ev)){ ev.skip=[...(ev.skip||[]),occ]; state.events.push(Object.assign({},ev,{id:nid(),date:k,endDate:L?addDays(k,L):"",repeat:null,skip:[],doneOn:[],done:(ev.doneOn||[]).includes(occ)})); }
-  else { ev.date=k; ev.endDate=L?addDays(k,L):""; }
-  render(); toast(`${md(k)}に動かしました`,()=>{state.events=JSON.parse(snap);});
+function moveEvent(fid,occ,k){
+  const [aid,id]=splitId(fid); let snap=null;
+  inAcc(aid,()=>{ const ev=state.events.find(e=>e.id===id); if(!ev) return; snap=JSON.stringify(state.events); const L=spanOf(ev);
+    if(isRep(ev)){ ev.skip=[...(ev.skip||[]),occ]; state.events.push(Object.assign({},ev,{id:nid(),date:k,endDate:L?addDays(k,L):"",repeat:null,skip:[],doneOn:[],done:(ev.doneOn||[]).includes(occ)})); }
+    else { ev.date=k; ev.endDate=L?addDays(k,L):""; } });
+  if(snap===null) return;
+  render(); toast(`${md(k)}に動かしました`,()=>inAcc(aid,()=>{state.events=JSON.parse(snap);}));
 }
 document.addEventListener("touchstart",e=>{const t=e.touches[0]; if(e.touches.length===1) mvStart(e.target,t.clientX,t.clientY);},{passive:true});
 document.addEventListener("touchmove",e=>{const t=e.touches[0]; if(mvMove(t.clientX,t.clientY)) e.preventDefault();},{passive:false});
@@ -1192,7 +1357,7 @@ function toIcs(days){
     else{ const a=toMin(o.start); let e=o.type==="task"?a+30:toMin(o.end||o.start); if(e<=a) e+=1440;
       v.push("DTSTART:"+dd(o.occ)+"T"+o.start.replace(":","")+"00","DTEND:"+dd(addDays(o.occ,Math.floor(e/1440)))+"T"+pad(Math.floor(e%1440/60))+pad(e%60)+"00"); }
     if(o.place) v.push("LOCATION:"+tx(o.place)); if(o.memo) v.push("DESCRIPTION:"+tx(o.memo));
-    const c=catOf(o.cat); if(c&&c.name) v.push("CATEGORIES:"+tx(c.name));
+    const cn=o._cn||(catOf(o.cat)||{}).name; if(cn) v.push("CATEGORIES:"+tx(cn));
     v.push("END:VEVENT"); L.push(...v);
   });
   L.push("END:VCALENDAR");
@@ -1297,6 +1462,21 @@ function renderImport(){
 }
 
 /* ---------- events ---------- */
+// 書き出したファイルから、すべてのアカウントを元に戻す（いちばん上のアカウントは今までの保存場所を使う）
+function restoreAccounts(o){
+  const seen=new Set(), list=[], data={};
+  o.accounts.forEach(x=>{ if(!x||typeof x!=="object") return; const cs=cleanCats(x.cats); if(!cs.length) return;
+    let id=String(x.id||"").replace(/@/g,""); if(!id||seen.has(id)){let n=list.length+1; while(seen.has("a"+n)) n++; id="a"+n;} seen.add(id);
+    list.push({id,name:x.name==null?"":String(x.name),color:okColor(x.color)?x.color:ACC_COLORS[list.length%ACC_COLORS.length],key:list.length?STORE+"@"+id:STORE});
+    data[id]={cats:cs,events:cleanEvents(x.events),defCat:x.defCat||"",showTake:typeof x.showTake==="boolean"?x.showTake:true}; });
+  if(!list.length) return false;
+  A.list.forEach(a=>{ if(a.key!==STORE&&!list.some(b=>b.key===a.key)) try{localStorage.removeItem(a.key);}catch(e){} });
+  A.list=list; Object.keys(accData).forEach(k=>delete accData[k]); Object.assign(accData,data);
+  A.show=(Array.isArray(o.show)?o.show.map(String):[]).filter(id=>data[id]);
+  A.active=""; useAcc(data[o.active]?String(o.active):list[0].id);
+  list.forEach(a=>{try{writeAcc(a.id);}catch(e){}});
+  return true;
+}
 function freeColor(){const used=new Set(state.cats.map(c=>c.color));return (COLORS.find(c=>!used.has(c.h))||COLORS[10]).h;}
 document.addEventListener("click",ev=>{
   if(Date.now()-suppressClick<400){suppressClick=0;ev.preventDefault();return;}
@@ -1307,7 +1487,7 @@ document.addEventListener("click",ev=>{
     state.sel=col.dataset.slot; openEdit(col.dataset.slot,null,null,{start:tm(min),end:tm(min+60)}); return;
   }
   const b=ev.target.closest("button"); if(!b) return; const D=b.dataset, d=state.draft;
-  if(D.view){ if(D.view==="search") state.back="cal"; if((D.view==="pay"||D.view==="colors")&&(state.view==="cal"||state.view==="set")) state.from=state.view; go(D.view); if(D.view==="search"){const q=$("#q"); q&&q.focus();} return;}
+  if(D.view){ if(D.view==="search") state.back="cal"; if((D.view==="pay"||D.view==="colors"||D.view==="acct")&&(state.view==="cal"||state.view==="set")) state.from=state.view; if(D.view!=="acct") state.delAsk=null; go(D.view); if(D.view==="search"){const q=$("#q"); q&&q.focus();} return;}
   if(D.fs){state.fs=D.fs;rerenderKeep();toast("文字の大きさを変えました");return;}
   if(D.mode){
     const m=D.mode; const inMonth=state.sel.startsWith(`${state.year}-${pad(state.month+1)}`);
@@ -1316,9 +1496,11 @@ document.addEventListener("click",ev=>{
   }
   if(D.gotoday){state.sel=D.gotoday;state.calMode="day";render();return;}
   if(D.day){state.sel=D.day;go("day");return;}
-  if(D.open){openEdit(null,state.events.find(e=>e.id===D.open),D.occ);return;}
-  if(D.done){const e=state.events.find(x=>x.id===D.done);if(e){let now;
-    if(isRep(e)){const s=new Set(e.doneOn||[]);s.has(D.occ)?s.delete(D.occ):s.add(D.occ);e.doneOn=[...s];now=s.has(D.occ);} else {e.done=!e.done;now=e.done;}
+  if(D.open){const [aid,eid]=splitId(D.open), ret=A.active; if(aid!==A.active) useAcc(aid); const e=state.events.find(x=>x.id===eid); if(!e){useAcc(ret);return;} openEdit(null,e,D.occ,null,ret);return;}
+  if(D.done){const [aid,eid]=splitId(D.done); let now=null;
+    inAcc(aid,()=>{const e=state.events.find(x=>x.id===eid); if(!e) return;
+      if(isRep(e)){const s=new Set(e.doneOn||[]);s.has(D.occ)?s.delete(D.occ):s.add(D.occ);e.doneOn=[...s];now=s.has(D.occ);} else {e.done=!e.done;now=e.done;}});
+    if(now!==null){
     rerenderKeep();if(now) animIn(document.querySelector(`.check-btn[data-done="${D.done}"][data-occ="${D.occ}"]`),"pop");toast(now?"タスクを終わりにしました":"タスクを戻しました");}return;}
   if(D.scope){d.scope=D.scope;rerenderKeep();return;}
   if(D.mdate){ if(ev.detail===0){d.dates.has(D.mdate)?d.dates.delete(D.mdate):d.dates.add(D.mdate);rerenderKeep();} return; }
@@ -1340,6 +1522,20 @@ document.addEventListener("click",ev=>{
     const all=ks.every(k=>d.dates.has(k)); ks.forEach(k=>all?d.dates.delete(k):d.dates.add(k)); rerenderKeep();
     toast(all?`毎週${WD[w]}曜日を外しました`:`毎週${WD[w]}曜日を選びました`); return;
   }
+  if(D.dacc){ // 予定を入れる画面で、入れるアカウントを変える（種類は同じ名前のものにする）
+    if(!d||D.dacc===A.active) return; const name=(catOf(d.cat)||{}).name; stash(); try{writeAcc(A.active);}catch(e){} useAcc(D.dacc);
+    const same=state.cats.find(c=>c.name===name&&name); d.cat=same?same.id:defCat(); rerenderKeep(); return; }
+  if(D.useacc){ if(D.useacc!==A.active){ if(combined()&&!A.show.includes(A.active)) A.show.push(A.active); useAcc(D.useacc); state.accOpen=false; state.delAsk=null; render(); toast(`「${accName(accOf(A.active))}」に切り替えました`);} else {state.accOpen=false; render();} if(state.view==="cal"){const b=$("#btn-acc"); b&&b.focus();} return; }
+  if(D.acolor){const a=A.list.find(x=>x.id===D.id); if(a){a.color=D.acolor; rerenderKeep();} return;}
+  if(D.askdel){state.delAsk=D.askdel; rerenderKeep(); return;}
+  if(D.delacc){
+    const i=A.list.findIndex(a=>a.id===D.delacc); if(i<1) return; const a=A.list[i]; stash(); const data=accData[a.id], show=A.show.slice(), wasActive=A.active===a.id;
+    if(wasActive) useAcc(A.list[0].id);
+    A.list.splice(i,1); delete accData[a.id]; A.show=A.show.filter(x=>x!==a.id); state.delAsk=null; try{localStorage.removeItem(a.key);}catch(e){}
+    rerenderKeep();
+    toast(`「${accName(a)}」を消しました`,()=>{A.list.splice(i,0,a); accData[a.id]=data; A.show=show; try{writeAcc(a.id);}catch(e){} if(wasActive) useAcc(a.id);});
+    return;
+  }
   if(D.ccolor){const c=catOf(D.id);if(c){c.color=D.ccolor;rerenderKeep();}return;}
   if(D.addraise){const c=catOf(D.addraise);if(c){c.raises=c.raises||[];c.raises.push({id:nid(),from:TODAY,wage:wageOn(c,"9999-12-31").w+50});rerenderKeep();toast("昇給した日と新しい時給を入れてください");}return;}
   if(D.addbrk){const c=catOf(D.addbrk);if(c){c.breaks=c.breaks||defaultBreaks();const last=c.breaks.reduce((m,r)=>Math.max(m,+r.over||0),0);c.breaks.push({over:last+2,min:60});rerenderKeep();}return;}
@@ -1360,6 +1556,27 @@ document.addEventListener("click",ev=>{
       go("cal"); toast((r.total?`${r.total}件の予定を移しました`:"")+(fixed?`${r.total?"（":""}${fixed}件の種類を直しました${r.total?"）":""}`:"")||"変わった予定はありませんでした",()=>{state.events=JSON.parse(snap);}); break;
     }
     case "impcancel": state.imp=null; rerenderKeep(); break;
+    case "accmenu": state.accOpen=true; render(); break;
+    case "accclose": state.accOpen=false; render(); {const b=$("#btn-acc"); b&&b.focus();} break;
+    case "accmanage": state.accOpen=false; state.from="cal"; go("acct"); break;
+    case "addacc": {
+      let n=A.list.length+1; while(A.list.some(a=>a.id==="a"+n)) n++; const id="a"+n, used=new Set(A.list.map(a=>a.color));
+      A.list.push({id,name:"",color:ACC_COLORS.find(c=>!used.has(c))||GRAY,key:STORE+"@"+id}); accData[id]=freshData(); try{writeAcc(id);}catch(e){}
+      rerenderKeep(); const inp=$(`#acc-${id}-name`); if(inp){inp.focus();inp.scrollIntoView({block:"center"});} break;
+    }
+    case "movecat": {
+      const cid=($("#mv-cat")||{}).value, to=($("#mv-to")||{}).value, c=catOf(cid); if(!c||!accData[to]||to===A.active||state.cats.length<2) break;
+      const from=A.active, snapF=JSON.stringify({cats:state.cats,events:state.events,defCat:state.defCat}), snapT=JSON.stringify(accData[to]);
+      const evs=state.events.filter(e=>e.cat===cid); state.events=state.events.filter(e=>e.cat!==cid); state.cats=state.cats.filter(x=>x.id!==cid); if(state.defCat===cid) state.defCat="";
+      // 移す先に同じ名前の種類があれば、そこへまとめる（まだ予定がなければ、時給などの設定も移す種類のものにする）
+      inAcc(to,()=>{ let t=c.name?state.cats.find(x=>x.name===c.name):null;
+        if(t&&!state.events.some(e=>e.cat===t.id)){const keep=t.id; Object.keys(t).forEach(k=>delete t[k]); Object.assign(t,JSON.parse(JSON.stringify(c)),{id:keep});}
+        if(!t){t=JSON.parse(JSON.stringify(c)); if(state.cats.some(x=>x.id===t.id)) t.id=nid(); state.cats.push(t);}
+        const ids=new Set(state.events.map(e=>e.id)); evs.forEach(e=>{e.cat=t.id; if(ids.has(e.id)) e.id=nid(); state.events.push(e);}); });
+      rerenderKeep();
+      toast(`「${c.name||"名前なし"}」の予定${evs.length}件を「${accName(accOf(to))}」に移しました`,()=>{const o=JSON.parse(snapF); state.cats=o.cats; state.events=o.events; state.defCat=o.defCat; inAcc(to,()=>{const p=JSON.parse(snapT); state.cats=p.cats; state.events=p.events; state.defCat=p.defCat;});});
+      break;
+    }
     case "impclear": {const snap=JSON.stringify(state.events), n=state.events.filter(e=>e.ics).length; state.events=state.events.filter(e=>!e.ics); rerenderKeep(); toast(`移した予定${n}件を消しました`,()=>{state.events=JSON.parse(snap);}); break;}
     case "listmore": state.listMore=(state.listMore||1)+1; rerenderKeep(); break;
     case "undo": if(undoFn){undoFn();undoFn=null;rerenderKeep();toast("元に戻しました");} break;
@@ -1369,9 +1586,10 @@ document.addEventListener("click",ev=>{
     case "cancel": leaveEdit(); break;
     case "save": saveDraft(); break;
     case "delete": {
-      const snap=JSON.stringify(state.events), ev=state.events.find(e=>e.id===d.editId), k=d.type==="task"?"タスク":"予定";
-      if(ev&&isRep(ev)&&d.scope==="one"){ ev.skip=[...(ev.skip||[]),d.occ]; } else state.events=state.events.filter(e=>e.id!==d.editId);
-      leaveEdit(); toast(d.isRep&&d.scope==="one"?`${md(d.occ)}の回を消しました`:`${k}を消しました`,()=>{state.events=JSON.parse(snap);}); break;
+      const src=d.srcAcc||A.active, k=d.type==="task"?"タスク":"予定"; let snap;
+      inAcc(src,()=>{ snap=JSON.stringify(state.events); const ev=state.events.find(e=>e.id===d.editId);
+        if(ev&&isRep(ev)&&d.scope==="one"){ ev.skip=[...(ev.skip||[]),d.occ]; } else state.events=state.events.filter(e=>e.id!==d.editId); });
+      leaveEdit(); toast(d.isRep&&d.scope==="one"?`${md(d.occ)}の回を消しました`:`${k}を消しました`,()=>inAcc(src,()=>{state.events=JSON.parse(snap);})); break;
     }
     case "mprev": d.mm--; if(d.mm<0){d.mm=11;d.my--;} rerenderKeep(); break;
     case "mnext": d.mm++; if(d.mm>11){d.mm=0;d.my++;} rerenderKeep(); break;
@@ -1380,7 +1598,7 @@ document.addEventListener("click",ev=>{
       const r=parseText(d.text||"",d.mark,d.my,d.mm); if(!r.length) break;
       const c=catOf(d.cat)||state.cats[0];
       r.forEach(x=>state.events.push({id:nid(),type:"event",date:x.date,title:d.title.trim()||c.name||"予定",cat:c.id,allDay:false,start:x.start,end:x.end,color:d.color,done:false}));
-      state.year=d.my; state.month=d.mm; state.draft=null; go("cal"); toast(`${r.length}件の予定を入れました`); break;
+      const acc=A.active; state.year=d.my; state.month=d.mm; endDraft(); go("cal"); toast(`${acc!==A.active?`「${accName(accOf(acc))}」に`:""}${r.length}件の予定を入れました${visIds().includes(acc)?"":"（今は表示していません）"}`); break;
     }
     case "icsout": case "icsfile": {
       const {text,n}=toIcs(+(($("#ics-range")||{}).value)||31); if(!n){toast("書き出す予定がありません");break;}
@@ -1392,7 +1610,9 @@ document.addEventListener("click",ev=>{
       toast(`${n}件の予定を書き出しました`); break;
     }
     case "export": {
-      const blob=new Blob([JSON.stringify({v:1,app:"irodori-shift",cats:state.cats,events:state.events,showTake:state.showTake,uid,defCat:state.defCat||""},null,1)],{type:"application/json"});
+      // 今のアカウントの中身（前の形）に加えて、すべてのアカウントも入れておく
+      stash(); const blob=new Blob([JSON.stringify({v:1,app:"irodori-shift",cats:state.cats,events:state.events,showTake:state.showTake,uid,defCat:state.defCat||"",
+        accounts:A.list.map(a=>({id:a.id,name:a.name,color:a.color,cats:accData[a.id].cats,events:accData[a.id].events,defCat:accData[a.id].defCat||"",showTake:accData[a.id].showTake})),active:A.active,show:A.show},null,1)],{type:"application/json"});
       const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=`shift-backup-${TODAY}.json`; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(()=>URL.revokeObjectURL(a.href),2000); toast("ファイルに書き出しました"); break;
     }
@@ -1403,7 +1623,9 @@ document.addEventListener("click",ev=>{
 document.addEventListener("change",ev=>{
   if(ev.target.id!=="import-file"||!ev.target.files[0]) return;
   const r=new FileReader(); r.onload=()=>{try{const o=JSON.parse(r.result); if(!o||!Array.isArray(o.cats)||!Array.isArray(o.events)) throw 0;
-    const cs=cleanCats(o.cats); if(!cs.length) throw 0; if(o.uid) uid=Math.max(uid,+o.uid||0); state.cats=cs; state.events=cleanEvents(o.events); state.defCat=o.defCat||""; if(typeof o.showTake==="boolean") state.showTake=o.showTake; render(); toast(`${state.events.length}件の予定を読み込みました`);}
+    const cs=cleanCats(o.cats); if(!cs.length) throw 0; if(o.uid) uid=Math.max(uid,+o.uid||0);
+    if(Array.isArray(o.accounts)&&o.accounts.length&&restoreAccounts(o)){ render(); const n=A.list.reduce((s,a)=>s+accData[a.id].events.length,0); toast(`${A.list.length}つのアカウント・${n}件の予定を読み込みました`); return; }
+    state.cats=cs; state.events=cleanEvents(o.events); state.defCat=o.defCat||""; if(typeof o.showTake==="boolean") state.showTake=o.showTake; render(); toast(`「${accName(accOf(A.active))}」に${state.events.length}件の予定を読み込みました`);}
     catch(e){toast("読み込めませんでした。書き出したファイルを選んでください");}}; r.readAsText(ev.target.files[0]); ev.target.value="";
 });
 document.addEventListener("change",async ev=>{
@@ -1439,6 +1661,7 @@ document.addEventListener("input",ev=>{
     d[k]=t.value; if(k==="datelist"){const pv=$("#dl-prev"); if(pv) pv.innerHTML=dlPreview(t.value); return;} if(k==="text"||k==="mark") updatePreview(); if(k==="start"||k==="end") updateTimeCheck(); return;
   }
   if(t.dataset.dcustom!==undefined||t.dataset.ccustom){const l=t.closest(".custom");l.style.setProperty("--cc",t.value);l.classList.add("on");return;}
+  if(t.dataset.aname){const a=A.list.find(x=>x.id===t.dataset.aname); if(a){a.name=t.value; const av=t.parentElement.querySelector(".aav"); if(av) av.textContent=accInit(a);} return;}
   if(t.id==="q"){state.q=t.value;$("#results").innerHTML=searchResults();return;}
   if(t.id==="showTake"){state.showTake=t.checked;$("#pay-sum").innerHTML=paySummary(monthTotals());return;}
   if(t.dataset.brk){const c=catOf(t.dataset.brk);const r=c&&(c.breaks||[])[+t.dataset.bi];if(r){r[t.dataset.bk]=+t.value||0;$("#pay-sum").innerHTML=paySummary(monthTotals());$("#pay-list").innerHTML=payList(monthShifts());}return;}
@@ -1455,6 +1678,10 @@ document.addEventListener("input",ev=>{
   }
 });
 document.addEventListener("change",()=>save());
+document.addEventListener("change",ev=>{const t=ev.target;
+  if(t.dataset.showacc){const id=t.dataset.showacc; A.show=A.show.filter(x=>x!==id); if(t.checked) A.show.push(id); _vc=null; render(); {const c=document.querySelector(`[data-showacc="${id}"]`); c&&c.focus();} toast(t.checked?`「${accName(accOf(id))}」の予定もいっしょに表示します`:`「${accName(accOf(id))}」の予定を表示しないようにしました`);}
+});
+document.addEventListener("keydown",ev=>{ if(ev.key==="Escape"&&state.accOpen){ state.accOpen=false; render(); const b=$("#btn-acc"); b&&b.focus(); } });
 document.addEventListener("change",ev=>{const t=ev.target,d=state.draft; if(d&&(t.dataset.d==="start"||t.dataset.d==="end")){d[t.dataset.d]=t.value;updateTimeCheck();}});
 document.addEventListener("change",ev=>{
   const t=ev.target;
