@@ -50,6 +50,9 @@ module.exports=async function(browser,url,newPage){
     // 時間のまちがい
     const d=o=>Object.assign({type:"event",allDay:false,start:"09:00",end:"17:00"},o);
     out.te=[T.timeErr(d()),!!T.timeErr(d({end:"09:00"})),!!T.timeErr(d({end:"08:00"})),T.timeErr(d({end:"08:00",overnight:true})),!!T.timeErr(d({start:""})),T.timeErr(d({allDay:true,end:""})),T.timeErr(d({type:"task",end:""})),T.timeErr(null)];
+    // 境界値：同じ時刻はOK（その時刻だけの予定）、1分ちがい
+    out.teEdge=[T.timeErr(d({end:"09:00"})),T.timeErr(d({end:"09:01"})),!!T.timeErr(d({end:"08:59"})),T.timeErr(d({start:"00:00",end:"00:00"})),T.timeErr(d({start:"23:59",end:"23:59"})),T.timeErr(d({end:"09:00",overnight:true}))];
+    out.pSame=[P("09:00","09:00").pay,P("09:00","09:00").worked,P("22:00","22:00").nightPay,P("09:00","09:01",null,{unit:1}).worked,P("09:00","08:59",null,{unit:1,autoBreak:false}).worked];
     // 文字のエスケープ
     out.esc=T.esc(`<img src=x onerror="a">&'`);
     // 色
@@ -98,7 +101,9 @@ module.exports=async function(browser,url,newPage){
   eq(R.pt.map(x=>x.date.slice(8)+" "+x.start+"-"+x.end),["01 09:00-14:00","05 11:30-17:00","08 11:00-17:00","28 09:00-17:00","12 22:00-05:00","03 09:00-12:00"],"文字でまとめて入れる: 読み取り（31日はない月なので外す）");
   eq(R.ptMark,1,"文字でまとめて入れる: 印で絞り込む");
   eq(R.ptBad,0,"文字でまとめて入れる: ありえない日・時刻は外す");
-  eq(R.te,["",true,true,"",true,"","",""],"時間のまちがいの判定");
+  eq(R.te,["",false,true,"",true,"","",""],"時間のまちがいの判定");
+  eq(R.teEdge,["","",true,"","",""],"境界値: 同じ時刻は警告なし・1分前はまちがい");
+  eq(R.pSame,[0,0,0,1,1439],"境界値: 同じ時刻の給料は0（24時間にならない）");
   eq(R.esc,"&lt;img src=x onerror=&quot;a&quot;&gt;&amp;&#39;","文字のエスケープ（画面に変なHTMLを入れない）");
   eq(R.mix,"#808080","色を混ぜる"); eq(R.cn,["トマト","トマト","自分で選んだ色"],"色の名前"); eq(R.base,"グラファイト","壊れた色の値でも落ちない");
   eq(R.rl,["毎週火曜日","3か月ごとの1日（6/1まで）"],"くり返しの言葉");

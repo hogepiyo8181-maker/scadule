@@ -590,7 +590,7 @@ function wageOn(wp,date){
   return {w,from};
 }
 function shiftPay(ev,wp){
-  let s=toMin(ev.start), e=toMin(ev.end); if(e<=s) e+=1440;
+  let s=toMin(ev.start), e=toMin(ev.end); if(e<s) e+=1440;
   const span=e-s;
   // 休憩：「○時間を超えたら○分」のうち、当てはまる中でいちばん長い時間のルールを使う
   const rules=(wp.breaks||defaultBreaks()).filter(r=>span>(+r.over||0)*60).sort((a,b)=>(+b.over)-(+a.over));
@@ -712,8 +712,8 @@ function legendHtml(){
 const HOUR=44;
 function segsFor(k){
   const segs=[];
-  occurrencesOn(k).filter(o=>!o.allDay).forEach(o=>{const s=toMin(o.start);let e=o.type==="task"?s+30:toMin(o.end);if(o.type!=="task"&&e<=s)e=1440;segs.push({o,s,e:Math.min(e,1440)});});
-  occurrencesOn(addDays(k,-1)).filter(o=>!o.allDay&&o.type==="event"&&toMin(o.end)<=toMin(o.start)&&toMin(o.end)>0).forEach(o=>segs.push({o,s:0,e:toMin(o.end),cont:true}));
+  occurrencesOn(k).filter(o=>!o.allDay).forEach(o=>{const s=toMin(o.start);let e=o.type==="task"?s+30:toMin(o.end);if(o.type!=="task"&&e<s)e=1440;segs.push({o,s,e:Math.min(e,1440)});});
+  occurrencesOn(addDays(k,-1)).filter(o=>!o.allDay&&o.type==="event"&&toMin(o.end)<toMin(o.start)&&toMin(o.end)>0).forEach(o=>segs.push({o,s:0,e:toMin(o.end),cont:true}));
   segs.sort((a,b)=>a.s-b.s||b.e-a.e);
   const lanes=[]; segs.forEach(g=>{let i=lanes.findIndex(end=>end<=g.s);if(i<0){i=lanes.length;lanes.push(0);}lanes[i]=g.e;g.lane=i;});
   segs.forEach(g=>g.n=lanes.length); return segs;
@@ -811,12 +811,11 @@ function miniCal(d){
     h+=`<button type="button" class="mday${w===0?" sun":""}${w===6?" sat":""}${holiday(k)?" hol":""}${has?" has":""}" data-mdate="${k}" aria-pressed="${d.dates.has(k)}" aria-label="${jdate(k)}">${x}</button>`;}
   return h;
 }
-// 予定の時間が正しいか。終わりが始まりより前なら、「次の日の朝まで」にチェックがない限りまちがいとする
+// 予定の時間が正しいか。終わりが始まりより前なら、「次の日の朝まで」にチェックがない限りまちがいとする（同じ時刻はその時刻だけの予定としてそのまま入れる）
 function timeErr(d){
   if(!d||d.type!=="event"||d.allDay) return "";
   if(!d.start||!d.end) return "始まりと終わりの時間を入れてください。";
   const a=toMin(d.start), b=toMin(d.end);
-  if(a===b) return "始まりと終わりが同じ時間です。";
   if(b<a&&!d.overnight) return "終わりの時間が、始まりの時間より前になっています。";
   return "";
 }
@@ -1366,7 +1365,7 @@ function toIcs(days){
     const id=o.id+"-"+o.occ; if(seen.has(id)||(o.type==="task"&&o.done)) return; seen.add(id); n++;
     const v=["BEGIN:VEVENT","UID:"+id+"@schedule","DTSTAMP:"+stamp,"SUMMARY:"+tx((o.type==="task"?"○":"")+(isNoTimeShift(o)?WARN:"")+(o.title||"（名前なし）"))];
     if(o.allDay||!o.start) v.push("DTSTART;VALUE=DATE:"+dd(o.occ),"DTEND;VALUE=DATE:"+dd(addDays(o.endDate||o.occ,1)));
-    else{ const a=toMin(o.start); let e=o.type==="task"?a+30:toMin(o.end||o.start); if(e<=a) e+=1440;
+    else{ const a=toMin(o.start); let e=o.type==="task"?a+30:toMin(o.end||o.start); if(e<a) e+=1440;
       v.push("DTSTART:"+dd(o.occ)+"T"+o.start.replace(":","")+"00","DTEND:"+dd(addDays(o.occ,Math.floor(e/1440)))+"T"+pad(Math.floor(e%1440/60))+pad(e%60)+"00"); }
     if(o.place) v.push("LOCATION:"+tx(o.place)); if(o.memo) v.push("DESCRIPTION:"+tx(o.memo));
     const cn=o._cn||(catOf(o.cat)||{}).name; if(cn) v.push("CATEGORIES:"+tx(cn));
@@ -1390,7 +1389,7 @@ function icsToEvents(cal,range){
       const ev={type:"event",title:v.SUMMARY?icsUnesc(v.SUMMARY.v)||"（タイトルなし）":"（タイトルなし）",memo:v.DESCRIPTION?icsUnesc(v.DESCRIPTION.v).replace(/<br\s*\/?>/gi,"\n").replace(/<[^>]+>/g,""):"",place:v.LOCATION?icsUnesc(v.LOCATION.v):"",date:s.date,endDate:"",allDay:!s.time,start:s.time||"09:00",end:s.time||"10:00",ics:key};
       if(!s.time){ const last=e&&e.date>s.date?addDays(e.date,-1):s.date; if(last>s.date) ev.endDate=last; }
       else if(e&&e.ms-s.ms>=864e5){ const last=e.time==="00:00"?addDays(e.date,-1):e.date; Object.assign(ev,{allDay:true,endDate:last>s.date?last:""}); ev.memo=`${md(s.date)} ${s.time}〜${md(e.date)} ${e.time}`+(ev.memo?"\n"+ev.memo:""); }
-      else if(e){ ev.end=e.time; if(e.ms===s.ms) ev.end=`${pad(Math.min(23,+s.time.slice(0,2)+1))}:${s.time.slice(3)}`; }
+      else if(e){ ev.end=e.time; }
       return ev;
     };
     overrides.forEach(v=>{const w=icsWhen(v["RECURRENCE-ID"]);const ev=one(v,uid+"@"+(w?w.date:""));if(ev&&(ev.endDate||ev.date)>=cut) out.push(ev);});
