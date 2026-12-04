@@ -4,7 +4,7 @@ const {chromium,webkit,firefox}=require("playwright");
 const ROOT=path.join(__dirname,"..");
 const TYPES={".html":"text/html; charset=utf-8",".js":"text/javascript",".svg":"image/svg+xml",".png":"image/png",".webmanifest":"application/manifest+json"};
 // テストのときだけ、中の関数を window.__T から呼べるようにする
-const HOOK=`window.__T={state,save,load,render,go,openEdit,saveDraft,holidaysOf,holiday,specialDay,startsOn,occurrencesOn,allDayLanes,shiftPay,wageOn,monthTotals,monthShifts,parseDateList,parseText,timeErr,parseIcs,icsToEvents,icsWhen,icsDur,rrMatch,rrExpand,toIcs,esc,addDays,diffDays,mixHex,baseColor,colorName,repeatLabel,setToday:k=>{TODAY=k}};\n})();`;
+const HOOK=`window.__T={state,save,load,render,go,openEdit,saveDraft,holidaysOf,holiday,specialDay,startsOn,occurrencesOn,allDayLanes,shiftPay,wageOn,monthTotals,monthShifts,parseDateList,parseText,timeErr,parseIcs,icsToEvents,icsWhen,icsDur,rrMatch,rrExpand,toIcs,esc,addDays,diffDays,mixHex,baseColor,colorName,repeatLabel,moveEvent,useAcc,viewEvents,A,accData,setToday:k=>{TODAY=k}};\n})();`;
 function serve(){
   return new Promise(res=>{
     const srv=http.createServer((q,r)=>{

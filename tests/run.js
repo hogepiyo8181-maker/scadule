@@ -3,7 +3,7 @@ const {serve,newPage,report,chromium}=require("./harness");
 (async()=>{
   const {srv,url}=await serve(); const browser=await chromium.launch();
   const only=process.argv[2];
-  for(const name of ["unit","ics","e2e","a11y","monkey"]){
+  for(const name of ["unit","ics","e2e","accounts","a11y","monkey"]){
     if(only&&only!==name) continue;
     let mod; try{mod=require("./"+name);}catch(e){if(e.code==="MODULE_NOT_FOUND") continue; throw e;}
     console.log("▶ "+name); await mod(browser,url,newPage);
