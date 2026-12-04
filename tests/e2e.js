@@ -48,6 +48,23 @@ module.exports=async function(browser,url,newPage){
   ok(await p.isVisible('.item:has-text("夜勤")'),"夜勤が入る");
   await p.click('.sbar [data-view="cal"]');
 
+  // ④-2 境界値：始まりと終わりが同じ時刻なら警告を出さない／1分前は警告
+  await p.click('[data-act="new"]'); await p.waitForSelector("#d-start");
+  await fill(p,"#d-start","10:00"); await fill(p,"#d-end","10:00");
+  ok(!(await p.isVisible("#t-err")),"同じ時刻だと警告が出ない");
+  ok(!(await p.isVisible("#t-night")),"同じ時刻だと「次の日の朝まで」も出ない");
+  ok(!(await p.isDisabled('.sbar [data-act="save"]')),"同じ時刻でも保存できる");
+  eq(await p.$$eval("#d-start.bad,#d-end.bad",x=>x.length),0,"同じ時刻だと時間の欄が赤くならない");
+  await fill(p,"#d-end","09:59");
+  ok(await p.isVisible("#t-err"),"1分前にすると警告が出る");
+  await fill(p,"#d-end","10:00");
+  ok(!(await p.isVisible("#t-err")),"同じ時刻に戻すと警告が消える");
+  await p.fill("#d-title","集合"); await p.click('.sbar [data-act="save"]');
+  eq(await p.evaluate(()=>__T.state.events.filter(e=>e.title==="集合").map(e=>e.start+"-"+e.end)),["10:00-10:00"],"同じ時刻の予定が入る");
+  const tlh=await p.evaluate(()=>{__T.state.calMode="day";__T.go("cal");const b=[...document.querySelectorAll(".tl-ev")].find(x=>x.textContent.includes("集合"));return b?[b.style.top,b.offsetHeight]:null;});
+  ok(tlh&&tlh[1]>=18&&tlh[1]<100,"日の画面で同じ時刻の予定が見える（1日じゅうに伸びない）",tlh);
+  await p.evaluate(()=>{__T.state.calMode="month";__T.go("cal");});
+
   // ⑤ 複数の日をまとめて入れる（一括登録）
   await p.click("#fab"); await p.click('[data-dmulti="1"]');
   await p.fill("#d-datelist","12/1, 12/3〜12/4, 2/30"); await p.click('[data-act="adddates"]');

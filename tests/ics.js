@@ -37,7 +37,8 @@ module.exports=async function(browser,url,newPage){
       {id:"x3",type:"event",title:"旅行",cat:"c1",allDay:true,date:"2026-12-02",endDate:"2026-12-04",skip:[],doneOn:[]},
       {id:"x4",type:"task",title:"提出",cat:"c1",allDay:false,date:"2026-11-29",start:"23:45",end:"23:45",skip:[],doneOn:[]},
       {id:"x5",type:"event",title:"毎週",cat:"c1",allDay:false,date:"2026-11-29",start:"09:00",end:"10:00",repeat:{freq:"week"},skip:[],doneOn:[]},
-      {id:"x6",type:"event",title:"あ".repeat(60),cat:"c1",allDay:true,date:"2026-12-05",skip:[],doneOn:[]}];
+      {id:"x6",type:"event",title:"あ".repeat(60),cat:"c1",allDay:true,date:"2026-12-05",skip:[],doneOn:[]},
+      {id:"x7",type:"event",title:"集合",cat:"c1",allDay:false,date:"2026-12-03",start:"08:00",end:"08:00",skip:[],doneOn:[]}];
     const x=T.toIcs(14); out.n=x.n; out.raw=x.text;
     out.lineBytes=Math.max(...x.text.split("\r\n").map(l=>new TextEncoder().encode(l).length));
     const back=T.icsToEvents(T.parseIcs(x.text,"s.ics"),"all");
@@ -56,7 +57,9 @@ module.exports=async function(browser,url,newPage){
   eq(R.r3,[["3日（移動）","2026-12-02","15:00","",""],["3日","2026-12-01","09:00","2026-12-03","2026-12-02"]],"移す: 3回だけ・1回だけ時間を動かした回");
   eq(R.dur,[5400000,86400000,604800000,0],"移す: 長さ（DURATION）の読み取り");
   eq(R.bad,0,"移す: ics でないファイルでも落ちない"); eq(R.badWhen,null,"移す: 壊れた日時でも落ちない");
-  eq(R.n,7,"書き出す: 2週間分の回数（毎週は2回）");
+  eq(R.n,8,"書き出す: 2週間分の回数（毎週は2回）");
+  ok(/DTSTART:20261203T080000\r\nDTEND:20261203T080000/.test(R.raw),"書き出す: 同じ時刻の予定は次の日にならない",(R.raw.match(/DTSTART:20261203[^]*?DTEND:\d+T\d+/)||[""])[0]);
+  eq(R.back.find(x=>x[0]==="集合"),["集合","2026-12-03","","08:00-08:00","",""],"書き出し→読み込み: 同じ時刻の予定");
   ok(R.lineBytes<=75,"書き出す: 1行75バイト以内",R.lineBytes);
   const BS=String.fromCharCode(92);
   ok(R.raw.includes("SUMMARY:会議"+BS+"; 打合せ"+BS+", A"+BS+BS+"B"),"書き出す: ; , と記号をきまりどおりに書く（iPhoneで名前が切れない）",R.raw.match(/SUMMARY:会議[^\r]*/)[0]);
