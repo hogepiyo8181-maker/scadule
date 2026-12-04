@@ -101,6 +101,8 @@ button{cursor:pointer}
 .peek-label{position:absolute;z-index:2;top:6px;left:50%;transform:translateX(-50%);background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:.9rem;padding:2px 14px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.2);font-variant-numeric:tabular-nums}
 .peek-next .peek-label{left:10px;transform:none} .peek-prev .peek-label{left:auto;right:10px;transform:none} /* 切れ目のすぐ横に出して、少しずらしただけで読めるように */
 .swipe:not(.swiping)>.peek{visibility:hidden}
+.dbody{display:grid;gap:12px;align-content:start}
+.dswipe .peek{background:var(--bg)} .dswipe .peek>.dbody{padding-top:40px}
 
 .cal{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 .dow,.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
@@ -631,13 +633,17 @@ function searchResults(){
   return `<p class="hint">${hits.length}件</p><ul class="items">${hits.slice(0,200).map(e=>itemHtml(mkOcc(e,e.date,0,spanOf(e)),{withDate:true,noCheck:true})).join("")}</ul>`;
 }
 function renderDay(){
-  const k=state.sel; const sp=specialDay(k);
-  const evs=occurrencesOn(k);
+  const k=state.sel;
   return `<div style="display:grid;gap:12px">
   <div class="sbar"><button class="btn ghost" type="button" data-view="cal">‹ 戻る</button><h2 class="num">${jdate(k)}</h2><span class="row" style="gap:4px;flex-wrap:nowrap"><button class="icon-btn" type="button" data-act="dprev" aria-label="前の日">‹</button><button class="icon-btn" type="button" data-act="dnext" aria-label="次の日">›</button></span></div>
-  ${sp?`<p class="hint" style="color:var(--sun)">${sp}</p>`:""}
+  <section class="swipe dswipe" aria-label="この日の予定（左右にスライドで前後の日）">${dayBody(k)}</section></div>`;
+}
+// 日の画面の中身（スライドで横に見える前後の日にも使う）
+function dayBody(k){
+  const sp=specialDay(k), evs=occurrencesOn(k);
+  return `<div class="dbody">${sp?`<p class="hint" style="color:var(--sun)">${sp}</p>`:""}
   ${evs.length?`<ul class="items">${evs.map(o=>itemHtml(o)).join("")}</ul>`:`<p class="empty">この日の予定はまだありません</p>`}
-  <p class="hint">予定をタップすると直したり消したりできます。</p>
+  <p class="hint">予定をタップすると直したり消したりできます。左右にスライドすると前後の日に移れます。</p>
   <button type="button" class="btn primary" data-act="new">＋ この日に予定を入れる</button></div>`;
 }
 // 予定を入れるとき、はじめから選ばれている種類（色）。消されていたら先頭の種類
@@ -875,6 +881,7 @@ function render(){
   if(v==="cal"&&(state.calMode||"month")==="month") fitMonth();
   if(v==="cal") schedulePeeks();
   if(v==="edit") updatePreview();
+  if(v==="day") fitDay();
   const tb=$("#tl-body"); if(tb){ tb.scrollTop=state.tlScroll!=null?state.tlScroll:7*HOUR-8; tb.addEventListener("scroll",()=>{state.tlScroll=tb.scrollTop;},{passive:true}); }
 }
 function go(v){const was=state.view;state.view=v;render();window.scrollTo(0,0);if(v==="edit"&&was!=="edit"){updateTimeCheck.was=timeErr(state.draft);} if(v==="edit"&&was!=="edit") animIn($("#view"),"sheet-in");}
@@ -984,7 +991,7 @@ function mvEnd(e){
   mv=null;
 }
 function stepCal(dir){
-  const mode=state.view==="cal"?(state.calMode||"month"):"month";
+  const mode=state.view==="day"?"day":state.view==="cal"?(state.calMode||"month"):"month";
   if(mode==="month"){ state.month+=dir; if(state.month<0){state.month=11;state.year--;} if(state.month>11){state.month=0;state.year++;} }
   else { state.sel=addDays(state.sel,dir*(mode==="week"?7:mode==="day"?1:30)); const x=new Date(state.sel+"T00:00"); state.year=x.getFullYear(); state.month=x.getMonth(); state.listMore=1; }
 }
@@ -1010,14 +1017,19 @@ function fitGrid(g,room){
     more.textContent="+"+n; more.setAttribute("aria-label",`ほか${n}件`);
   });
 }
-const refit=()=>{if(state.view!=="cal") return; if((state.calMode||"month")==="month") fitMonth(); const b=$(".swipe"); if(b){b.querySelectorAll(".peek").forEach(x=>x.remove()); buildPeeks(b);}};
+function fitDay(){ const b=$(".dswipe"); if(!b) return; b.style.minHeight=Math.max(0,window.innerHeight-(b.getBoundingClientRect().top+window.scrollY)-16)+"px"; }
+const refit=()=>{if(state.view==="day"){fitDay();return;} if(state.view!=="cal") return; if((state.calMode||"month")==="month") fitMonth(); const b=$(".swipe"); if(b){b.querySelectorAll(".peek").forEach(x=>x.remove()); buildPeeks(b);}};
 let fitT; window.addEventListener("resize",()=>{clearTimeout(fitT);fitT=setTimeout(refit,120);});
 if(document.fonts&&document.fonts.ready) document.fonts.ready.then(refit);
 
 // スライド中に横から見えてくる、前と次の月（週・日）。見た目だけの写しで、さわれない
 function neighborInner(dir){
-  const keep={year:state.year,month:state.month,sel:state.sel,listMore:state.listMore}, mode=state.calMode||"month";
+  const keep={year:state.year,month:state.month,sel:state.sel,listMore:state.listMore}, mode=state.view==="day"?"day":state.calMode||"month";
   stepCal(dir);
+  if(state.view==="day"){ const k=state.sel; Object.assign(state,keep);
+    const t=document.createElement("template"); t.innerHTML=`<section class="swipe"><div class="peek-label">${jdate(k)}</div>${dayBody(k)}</section>`; const sec=t.content.querySelector(".swipe");
+    sec.querySelectorAll("*").forEach(n=>{[...n.attributes].forEach(a=>{if(a.name==="id"||a.name.startsWith("data-")) n.removeAttribute(a.name);}); if(n.matches("button,a,input,select")) n.tabIndex=-1;});
+    return sec; }
   const ws=addDays(state.sel,-new Date(state.sel+"T00:00").getDay());
   const html=mode==="month"?renderMonth():renderTimeline(mode==="week"?Array.from({length:7},(_,i)=>addDays(ws,i)):[state.sel]);
   const dk=new Date(state.sel+"T00:00"), label=mode==="month"?`${state.year}年${state.month+1}月`:mode==="week"?`${md(ws)}〜${md(addDays(ws,6))}`:`${dk.getMonth()+1}月${dk.getDate()}日（${WD[dk.getDay()]}）`;
@@ -1029,7 +1041,7 @@ function neighborInner(dir){
   return sec;
 }
 function buildPeeks(box){
-  if(!box||box.querySelector(":scope>.peek")||state.view!=="cal"||(state.calMode||"month")==="list") return;
+  if(!box||box.querySelector(":scope>.peek")||!(state.view==="day"||(state.view==="cal"&&(state.calMode||"month")!=="list"))) return;
   const cur=box.querySelector(":scope>.grid");
   [-1,1].forEach(dir=>{
     const sec=neighborInner(dir); if(!sec) return;
@@ -1045,7 +1057,7 @@ let peekT; function schedulePeeks(){ clearTimeout(peekT); peekT=setTimeout(()=>b
 let swp=null; const PEEK_GAP=14; // 月と月のあいだのすき間（px）
 const reduceMotion=()=>window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
 document.addEventListener("touchstart",e=>{
-  swp=null; if(state.view!=="cal"||e.touches.length!==1||(state.calMode||"month")==="list") return;
+  swp=null; if(e.touches.length!==1||!(state.view==="day"||(state.view==="cal"&&(state.calMode||"month")!=="list"))) return;
   const box=e.target.closest&&e.target.closest(".swipe"); if(!box) return;
   const t=e.touches[0]; swp={x:t.clientX,y:t.clientY,box,dx:0,on:false,t:Date.now()};
 },{passive:true});

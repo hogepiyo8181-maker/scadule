@@ -96,6 +96,23 @@ module.exports=async function(browser,url,newPage){
   await sw(330,60); eq((await p.textContent(".mtitle")).replace(/\s/g,""),"2026年12月","左へスライドで次の月");
   await sw(60,330); eq((await p.textContent(".mtitle")).replace(/\s/g,""),"2026年11月","右へスライドで前の月");
 
+  // 日の画面（日付をタップした画面）でも左右スライドで前後の日へ
+  await p.click('.day[data-day="2026-11-20"]'); ok(await p.isVisible(".dswipe"),"日の画面が開く");
+  const dh=async()=>(await p.textContent(".sbar h2")).replace(/\s/g,"");
+  eq(await dh(),"11月20日（金）","日の画面の日付");
+  const dsw=async(x0,x1,yy,dy=0)=>{const cdp=await p.context().newCDPSession(p);
+    await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:x0,y:yy}]});
+    for(let i=1;i<=8;i++) await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:x0+(x1-x0)*i/8,y:yy+dy*i/8}]});
+    await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]}); await p.waitForTimeout(400);};
+  await dsw(330,60,300); eq(await dh(),"11月21日（土）","日の画面: 左へスライドで次の日");
+  await dsw(60,330,300); await dsw(60,330,300); eq(await dh(),"11月19日（木）","日の画面: 右へスライドで前の日");
+  await dsw(330,60,700); eq(await dh(),"11月20日（金）","日の画面: 予定のない下のほうでもスライドできる");
+  await dsw(250,220,300); eq(await dh(),"11月20日（金）","日の画面: 少し動かしただけでは日が変わらない");
+  await dsw(200,190,600,-200); eq(await dh(),"11月20日（金）","日の画面: 縦に動かしても日が変わらない");
+  ok(await p.evaluate(()=>!document.querySelector(".dswipe").style.transform),"日の画面: スライド後に位置が戻る");
+  await p.click('[data-act="dnext"]'); eq(await dh(),"11月21日（土）","日の画面: › ボタンも使える");
+  await p.click('.sbar [data-view="cal"]');
+
   // ⑩ 探す
   await p.click('[data-view="search"]'); await p.fill("#q","まとめ");
   ok((await p.textContent("#results")).includes("4件"),"探すと4件出る");
