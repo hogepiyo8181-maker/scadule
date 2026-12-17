@@ -210,6 +210,11 @@ button.chip.full{border:0}
 .title-in:focus{border-bottom-color:var(--accent);outline:none}
 input.bad{border-color:var(--err);color:var(--err);box-shadow:0 0 0 1px var(--err)}
 #t-err{font-size:.95rem;color:var(--err)}
+.bad-t{color:var(--err)}
+.link.u{text-decoration:underline;color:var(--accent);min-height:32px}
+.steps a{display:inline-block;padding:4px 0;font-weight:700;color:var(--accent)}
+.code-box{margin:10px 0 4px}.code-box>summary{cursor:pointer}
+textarea.code{font:12px/1.5 ui-monospace,Menlo,monospace;min-height:180px;margin-top:6px;white-space:pre;overflow:auto}
 .seg.dsel button{min-height:40px;padding:6px}
 .switch-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:700;cursor:pointer}
 .switch{position:relative;width:52px;height:30px;flex:none}
@@ -219,7 +224,7 @@ input.bad{border-color:var(--err);color:var(--err);box-shadow:0 0 0 1px var(--er
 .switch input:checked+span{background:var(--accent)}
 .switch input:checked+span::after{transform:translateX(22px)}
 .switch input:focus-visible+span{outline:3px solid var(--sel-line);outline-offset:2px}
-input[type=time],input[type=date],input[type=number],input[type=text],input[type=search],select,textarea{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 10px;min-height:44px;min-width:0}
+input[type=time],input[type=date],input[type=number],input[type=text],input[type=url],input[type=search],select,textarea{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 10px;min-height:44px;min-width:0}
 input[type=number]{width:7em}
 textarea{width:100%;min-height:140px;line-height:1.7;font-variant-numeric:tabular-nums}
 .mini{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -429,6 +434,7 @@ let saveOK=true;
 function save(){
   try{stash(); writeAcc(A.active); writeMeta(); saveOK=true;}
   catch(e){if(saveOK) setTimeout(()=>toast("この端末に保存できませんでした。ブラウザの設定を確認してください"),0); saveOK=false;}
+  try{cloudSoon();}catch(e){}
 }
 const firstRun=!load();
 
@@ -541,9 +547,9 @@ function startsOn(e,c){
   return false;
 }
 // ある日に表示する予定（繰り返し・何日も続く予定を1日ずつに広げる）
-function occurrencesOn(k){
+function occurrencesOn(k,evs){
   const out=[];
-  for(const e of viewEvents()){
+  for(const e of evs||viewEvents()){
     if(e.date>k) continue;
     const L=spanOf(e);
     if(!isRep(e)&&!L){ if(e.date===k) out.push(mkOcc(e,k,0,0)); continue; }
@@ -1018,6 +1024,7 @@ function renderColors(){
       <p class="hint">自動ではつながりません。予定を変えたら、もう一度書き出してください。同じ予定が2つ並んでしまったら、iPhoneのカレンダーで「スケジュール」カレンダーを消してから入れ直します。</p>
       <p class="hint">「すべて追加」の画面が出ないときは <button type="button" class="link" data-act="icsfile">ファイルとして保存</button> し、「ファイル」アプリから開いてください。</p>
     </details>
+    ${renderCloud()}
   </section></div>`;
 }
 
@@ -1374,6 +1381,115 @@ function toIcs(days){
   L.push("END:VCALENDAR");
   return {text:L.map(fold).join("\r\n")+"\r\n",n};
 }
+
+/* ---------- ネットに保存（Claudeのウィジェット用）。オンにした人だけ、自分のGoogleアカウントの保存場所へ近い日の予定を送る ----------
+   オフのときは何も送らない。設定（URLなど）はこの端末だけに置き、書き出すファイルにも入れない */
+const CLOUD_KEY="schedule-cloud-v1", CLOUD_DAYS=45, CLOUD_MAX=190000;
+const cloud=(()=>{try{const o=JSON.parse(localStorage.getItem(CLOUD_KEY)||"null"); return o&&typeof o==="object"?o:{};}catch(e){return {};}})();
+const cloudOK=u=>/^https:\/\/script\.google\.com\/(a\/macros\/[^/\s]+\/s|macros\/s)\/[\w-]{20,}\/exec$/.test(String(u||"").trim());
+function cloudWrite(){ try{localStorage.setItem(CLOUD_KEY,JSON.stringify(cloud));}catch(e){} }
+// 保存場所（Google Apps Script）に貼るコード。予定はあなたのGoogleアカウントの中（このスクリプトの保存領域）にだけ置かれる
+const GAS_CODE=`// スケジュール（カレンダーアプリ）の予定を置いておく場所です。
+// 予定はあなたのGoogleアカウントの中だけに保存されます。
+var P = PropertiesService.getScriptProperties();
+
+function doGet() {
+  var n = Number(P.getProperty('n') || 0), s = '';
+  for (var i = 0; i < n; i++) s += P.getProperty('d' + i) || '';
+  return ContentService.createTextOutput(s || '{"app":"schedule","v":1,"items":[]}')
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  var s = e && e.postData ? e.postData.contents : '';
+  var o = JSON.parse(s);
+  if (!o || o.app !== 'schedule' || s.length > 200000) throw new Error('bad data');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var parts = s.match(/[\\s\\S]{1,8000}/g) || [], all = { n: String(parts.length) };
+    for (var i = 0; i < parts.length; i++) all['d' + i] = parts[i];
+    P.setProperties(all, true);
+  } finally { lock.releaseLock(); }
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, n: (o.items || []).length }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+`;
+// 送る中身：昨日から45日先までの予定（名前・時間・色だけ。メモ・場所・給料は送らない）。すべてのアカウントの分
+function cloudData(){
+  stash(); const from=addDays(TODAY,-1), items=[], seen=new Set(), multi=A.list.length>1;
+  A.list.forEach((a,ai)=>{ const d=accData[a.id]; if(!d) return;
+    const col=e=>e.color||((d.cats.find(c=>c.id===e.cat)||{}).color)||GRAY;
+    for(let i=0;i<=CLOUD_DAYS;i++) occurrencesOn(addDays(from,i),d.events).forEach(o=>{
+      const id=a.id+"|"+o.id+"|"+o.occ; if(seen.has(id)) return; seen.add(id);
+      const it={d:o.occ,n:o.title||"（名前なし）",c:col(o)};
+      if(o.endDate&&o.endDate>o.occ) it.e=o.endDate;
+      if(!o.allDay){ it.s=o.start; if(o.type==="event"&&o.end&&o.end!==o.start) it.t=o.end; }
+      if(o.type==="task"){ it.k=1; if(o.done) it.x=1; }
+      if(multi) it.a=ai;
+      items.push(it);
+    });
+  });
+  items.sort((x,y)=>x.d.localeCompare(y.d)||(x.s?1:0)-(y.s?1:0)||String(x.s||"").localeCompare(String(y.s||"")));
+  return {app:"schedule",v:1,from,days:CLOUD_DAYS+1,acc:multi?A.list.map(a=>({n:accName(a),c:a.color})):undefined,items};
+}
+// 日本語は \uXXXX の形にして、すべて半角の文字だけにする（保存場所で長さを正しく分けられるように）
+const asciiJson=o=>JSON.stringify(o).replace(/[\u0080-\uffff]/g,c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));
+function cloudBody(off){
+  const o=off?{app:"schedule",v:1,off:true,items:[]}:cloudData();
+  let b=asciiJson(o); while(b.length>CLOUD_MAX&&o.items.length){ o.items.length=Math.floor(o.items.length*.9); o.cut=true; b=asciiJson(o); }
+  const h=[...b].reduce((x,c)=>(x*31+c.charCodeAt(0))|0,7);
+  o.sent=Date.now(); return {body:asciiJson(o),hash:String(h),n:o.items.length};
+}
+let cloudT=null, cloudBusy=false;
+function cloudSoon(ms){ if(!cloud.on||!cloudOK(cloud.url)) return; clearTimeout(cloudT); cloudT=setTimeout(()=>{cloudT=null;cloudSend(false);},ms==null?4000:ms); }
+async function cloudSend(force,{off=false,keepalive=false}={}){
+  const url=String(cloud.url||"").trim(); if(!cloudOK(url)) return false;
+  if(cloudBusy&&!keepalive){ cloudSoon(2000); return false; }
+  const p=cloudBody(off);
+  // 同じ中身を12時間以内にもう送ってあるときは送らない
+  if(!force&&!off&&p.hash===cloud.hash&&cloud.last&&Date.now()-cloud.last<12*36e5) return true;
+  cloudBusy=true; let ok=false, sure=true;
+  try{
+    const r=await fetch(url,{method:"POST",body:p.body,redirect:"follow",keepalive:keepalive&&p.body.length<60000});
+    const j=await r.json().catch(()=>null); ok=!!(j&&j.ok);
+    if(!ok) cloud.err=r.ok?"保存場所から思った答えが返ってきませんでした。コードとURLを確かめてください":`送れませんでした（${r.status}）`;
+  }catch(e){
+    // 読み取りだけできなかったとき（ネットにはつながっている）は、確かめずに送る
+    try{ await fetch(url,{method:"POST",body:p.body,mode:"no-cors",keepalive:keepalive&&p.body.length<60000}); ok=true; sure=false; }
+    catch(e2){ cloud.err="ネットにつながらず、送れませんでした。あとでまた送ります"; }
+  }
+  cloudBusy=false;
+  if(ok){ cloud.err=""; cloud.unsure=!sure; if(off){cloud.hash="";cloud.last=0;cloud.cleared=Date.now();} else {cloud.hash=p.hash; cloud.last=Date.now(); cloud.n=p.n;} }
+  cloudWrite(); const st=document.getElementById("cloud-status"); if(st) st.outerHTML=cloudStatus();
+  return ok;
+}
+function cloudStatus(){
+  const t=ms=>{const d=new Date(ms); return `${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${pad(d.getMinutes())}`;};
+  let msg, bad=false;
+  if(!cloud.on) msg=cloud.cleared?`オフです。ネットの予定は ${t(cloud.cleared)} に消しました。`:"オフです。予定はこの端末にだけ保存されます。";
+  else if(cloud.err){ msg=cloud.err; bad=true; }
+  else if(cloud.last) msg=`${t(cloud.last)} に ${cloud.n||0}件の予定を送りました${cloud.unsure?"（届いたかは確かめられませんでした）":""}。予定を変えると自動で送ります。`;
+  else msg="まだ送っていません。";
+  return `<p class="hint${bad?" bad-t":""}" id="cloud-status" role="status">${esc(msg)}</p>`;
+}
+function renderCloud(){
+  const u=String(cloud.url||""), good=cloudOK(u);
+  return `<details class="more-box" id="cloud-box" ${cloud.open?"open":""}><summary>ネットに保存（Claudeのウィジェット用）</summary>
+      <p class="note">オンにすると、昨日から45日先までの予定（名前・時間・色だけ）を、あなたのGoogleアカウントの中に作る保存場所へ送ります。iPhoneのClaudeアプリのウィジェットが、そこから予定を読みます。メモ・場所・給料は送りません。</p>
+      <ol class="steps"><li>パソコンで <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">Google Apps Script</a> を開きます（新しいプロジェクトができます）。</li>
+        <li>はじめから入っている文字をすべて消し、<button type="button" class="link u" data-act="cloudcode">保存場所のコードをコピー</button> したものを貼り付けて、保存（💾）します。</li>
+        <li>右上の「デプロイ」→「新しいデプロイ」→ 種類の選択（⚙）で「ウェブアプリ」。「次のユーザーとして実行」は「自分」、「アクセスできるユーザー」は「全員」にして「デプロイ」。</li>
+        <li>「アクセスを承認」→ 自分のアカウント →「詳細」→「（プロジェクト名）（安全ではないページ）に移動」→「許可」。自分で作った保存場所なので、この警告は気にしなくて大丈夫です。</li>
+        <li>出てきた「ウェブアプリ」のURL（/exec で終わる）をコピーして、下に貼り付けます。</li></ol>
+      <details class="code-box"><summary class="hint">コピーできないときは、ここからコードを選んでコピー</summary><textarea readonly aria-label="保存場所のコード" class="code">${esc(GAS_CODE)}</textarea></details>
+      <div class="row"><label for="cloud-url" class="lbl">保存場所のURL</label><input type="url" id="cloud-url" value="${esc(u)}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1 1 100%"${u&&!good?' class="bad" aria-invalid="true"':""}></div>
+      ${u&&!good?`<p class="hint bad-t">URLの形がちがいます。「https://script.google.com/macros/s/」で始まり「/exec」で終わるURLを貼ってください。</p>`:""}
+      <div class="row"><label class="check"><input type="checkbox" id="cloud-on" ${cloud.on?"checked":""} ${good?"":"disabled"}>ネットに保存する</label>${cloud.on?`<button type="button" class="small" data-act="cloudnow">今すぐ送る</button>`:""}</div>
+      ${cloudStatus()}
+      <p class="hint">このURLを知っている人は予定を見られます。人に教えないでください。オフにすると、ネットに置いた予定も消します。</p>
+    </details>`;
+}
 function icsToEvents(cal,range){
   const cut=range==="all"?"0000-00-00":range==="now"?TODAY:addDays(TODAY,-365), horizon=addDays(TODAY,730);
   const byUid={}; cal.evs.forEach(v=>{const u=(v.UID&&v.UID.v)||Math.random().toString(36); (byUid[u]=byUid[u]||[]).push(v);});
@@ -1620,6 +1736,12 @@ document.addEventListener("click",ev=>{
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),60000);
       toast(`${n}件の予定を書き出しました`); break;
     }
+    case "cloudcode": {
+      const done=()=>toast("保存場所のコードをコピーしました");
+      if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(GAS_CODE).then(done,()=>{const c=$("#cloud-box .code-box"); if(c){c.open=true; const t=c.querySelector("textarea"); t.focus(); t.select();} toast("コピーできませんでした。下のコードを選んでコピーしてください");});
+      break;
+    }
+    case "cloudnow": cloudSend(true).then(ok=>toast(ok?"ネットに送りました":"送れませんでした")); break;
     case "export": {
       // 今のアカウントの中身（前の形）に加えて、すべてのアカウントも入れておく
       stash(); const blob=new Blob([JSON.stringify({v:1,app:"irodori-shift",cats:state.cats,events:state.events,showTake:state.showTake,uid,defCat:state.defCat||"",
@@ -1690,6 +1812,16 @@ document.addEventListener("input",ev=>{
 });
 document.addEventListener("change",()=>save());
 document.addEventListener("change",ev=>{const t=ev.target;
+  if(t.id==="cloud-url"){ const v=t.value.trim(), was=cloud.url; cloud.url=v; if(v!==was){cloud.hash="";cloud.err="";} if(!cloudOK(v)&&cloud.on){cloud.on=false;} cloudWrite(); rerenderKeep(); if(cloud.on) cloudSend(true); return; }
+  if(t.id==="cloud-on"){
+    if(t.checked){ if(!cloudOK(cloud.url)){t.checked=false;return;} cloud.on=true; cloud.err=""; cloud.cleared=0; cloudWrite(); rerenderKeep(); cloudSend(true).then(ok=>toast(ok?"ネットに予定を送りました":"送れませんでした。URLを確かめてください")); }
+    else { cloud.on=false; clearTimeout(cloudT); cloud.err=""; cloudWrite(); rerenderKeep(); cloudSend(true,{off:true}).then(ok=>toast(ok?"オフにして、ネットの予定を消しました":"オフにしました（ネットの予定は消せませんでした）")); }
+  }
+});
+document.addEventListener("toggle",ev=>{if(ev.target.id==="cloud-box"){cloud.open=ev.target.open; cloudWrite();}},true);
+// アプリを閉じるときに、送るのを待っている予定があればすぐ送る。開いたときは今日の分に合わせて送り直す
+document.addEventListener("visibilitychange",()=>{ if(document.hidden){ if(cloudT){clearTimeout(cloudT);cloudT=null;cloudSend(false,{keepalive:true});} } else cloudSoon(1500); });
+document.addEventListener("change",ev=>{const t=ev.target;
   if(t.dataset.showacc){const id=t.dataset.showacc; A.show=A.show.filter(x=>x!==id); if(t.checked) A.show.push(id); _vc=null; render(); {const c=document.querySelector(`[data-showacc="${id}"]`); c&&c.focus();} toast(t.checked?`「${accName(accOf(id))}」の予定もいっしょに表示します`:`「${accName(accOf(id))}」の予定を表示しないようにしました`);}
 });
 document.addEventListener("keydown",ev=>{ if(ev.key==="Escape"&&state.accOpen){ state.accOpen=false; render(); const b=$("#btn-acc"); b&&b.focus(); } });
@@ -1700,7 +1832,7 @@ document.addEventListener("change",ev=>{
   if(t.dataset.ccustom){const c=catOf(t.dataset.ccustom);if(c){c.color=t.value.toUpperCase();rerenderKeep();}return;}
   if(t.dataset.k==="pay"||(t.dataset.k==="name"&&state.view==="colors")) rerenderKeep();
 });
-render();
+render(); cloudSoon(1500);
 document.addEventListener("visibilitychange",()=>{if(document.hidden) return; const n=new Date(); const k=ds(n.getFullYear(),n.getMonth(),n.getDate()); if(k!==TODAY){TODAY=k; if(state.view==="cal") render();}});
 // 新しい版を公開したら、次に開いたときにすぐ切り替わるようにする（予定を入力中は切り替えない）
 if("serviceWorker" in navigator && location.protocol==="https:"){
