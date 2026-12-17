@@ -1477,8 +1477,8 @@ function renderCloud(){
   const u=String(cloud.url||""), good=cloudOK(u);
   return `<details class="more-box" id="cloud-box" ${cloud.open?"open":""}><summary>ネットに保存（Claudeのウィジェット用）</summary>
       <p class="note">オンにすると、昨日から45日先までの予定（名前・時間・色だけ）を、あなたのGoogleアカウントの中に作る保存場所へ送ります。iPhoneのClaudeアプリのウィジェットが、そこから予定を読みます。メモ・場所・給料は送りません。</p>
-      <ol class="steps"><li>パソコンで <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">Google Apps Script</a> を開きます（新しいプロジェクトができます）。</li>
-        <li>はじめから入っている文字をすべて消し、<button type="button" class="link u" data-act="cloudcode">保存場所のコードをコピー</button> したものを貼り付けて、保存（💾）します。</li>
+      <ol class="steps"><li><a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">Google Apps Script</a> を開きます（新しいプロジェクトができます）。iPhoneだけでもできます：Safariのアドレス欄に「script.new」と入れて開き、「ぁあ」→「デスクトップ用Webサイトを表示」にして、横向きにすると操作しやすくなります。</li>
+        <li>はじめから入っている文字をすべて消し（iPhoneはコードの所を長押し→「すべてを選択」）、<button type="button" class="link u" data-act="cloudcode">保存場所のコードをコピー</button> したものを貼り付けて、保存（💾）します。</li>
         <li>右上の「デプロイ」→「新しいデプロイ」→ 種類の選択（⚙）で「ウェブアプリ」。「次のユーザーとして実行」は「自分」、「アクセスできるユーザー」は「全員」にして「デプロイ」。</li>
         <li>「アクセスを承認」→ 自分のアカウント →「詳細」→「（プロジェクト名）（安全ではないページ）に移動」→「許可」。自分で作った保存場所なので、この警告は気にしなくて大丈夫です。</li>
         <li>出てきた「ウェブアプリ」のURL（/exec で終わる）をコピーして、下に貼り付けます。</li></ol>
